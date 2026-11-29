@@ -190,15 +190,15 @@
 
 .summary-title {
   margin-top: 6px;
-  color: #454c62;
+  color: #68748b;
   font-size: 10px;
   font-weight: 700;
 }
 
 .summary-description {
   margin-top: 3px;
-  color: #a0a5b4;
-  font-size: 9px;
+  color: #68748b;
+  font-size: 11px;
   line-height: 1.4;
 }
 
@@ -322,7 +322,7 @@
 
 .highlight-label {
   color: #9290ae;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.8px;
 }
@@ -363,7 +363,7 @@
 .highlight-side > span {
   display: block;
   color: #989caf;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .highlight-side strong {
@@ -427,7 +427,7 @@
 
 .leave-label {
   color: #8983ad;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 1px;
 }
@@ -481,7 +481,7 @@
 
 .leave-circle-center span {
   color: #9298A9;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 /* Stats */
@@ -556,7 +556,7 @@
 
 .leave-category-heading > span {
   color: #9a9fb0;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .leave-category-list {

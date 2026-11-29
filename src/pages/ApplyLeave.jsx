@@ -1,53 +1,38 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Plus, CalendarDays, Clock3, CheckCircle2, XCircle,
-  Pencil, Search, X, Upload, FileText, Palmtree,
-  HeartPulse, Briefcase, Save, Paperclip, AlertCircle
+  Plus, CalendarDays, Pencil, Search, X, Upload,
+  FileText, Palmtree, HeartPulse, Briefcase,
+  Save, Paperclip, AlertCircle, Clock3, XCircle
 } from "lucide-react";
+
 import "./ApplyLeave.css";
 
-const initialLeaves = [
-  {
-    id: 1,
-    type: "Casual Leave",
-    from: "2026-12-04",
-    to: "2026-12-04",
-    days: 1,
-    reason: "Personal work",
-    status: "Pending",
-    attachment: null
-  },
-  {
-    id: 2,
-    type: "Sick Leave",
-    from: "2026-11-18",
-    to: "2026-11-19",
-    days: 2,
-    reason: "Not feeling well",
-    status: "Approved",
-    attachment: null
-  },
-  {
-    id: 3,
-    type: "Earned Leave",
-    from: "2026-10-12",
-    to: "2026-10-14",
-    days: 3,
-    reason: "Family function",
-    status: "Rejected",
-    attachment: null
-  }
-];
+const API_BASE_URL = "http://localhost:8082/api/worksync/leave";
 
-// "used" represents previously consumed leave outside the sample
-// applications shown in the table.
-const leaveBalances = [
-  { name: "Casual Leave", total: 12, used: 4, color: "purple", icon: Palmtree },
-  { name: "Sick Leave", total: 10, used: 2, color: "blue", icon: HeartPulse },
-  { name: "Earned Leave", total: 15, used: 5, color: "orange", icon: Briefcase },
-  { name: "Comp Off", total: 5, used: 1, color: "green", icon: Clock3 }
-];
+// Leave policy configuration
+const leavePolicy = {
+  "Casual Leave": {
+    total: 12,
+    color: "purple",
+    icon: Palmtree
+  },
+  "Sick Leave": {
+    total: 10,
+    color: "blue",
+    icon: HeartPulse
+  },
+  "Earned Leave": {
+    total: 15,
+    color: "orange",
+    icon: Briefcase
+  },
+  "Comp Off": {
+    total: 5,
+    color: "green",
+    icon: Clock3
+  }
+};
 
 const emptyForm = {
   type: "Casual Leave",
@@ -57,22 +42,29 @@ const emptyForm = {
   attachment: null
 };
 
+// Calculate working days
 function calculateLeaveDays(from, to) {
   if (!from || !to || to < from) return 0;
 
   const start = new Date(`${from}T00:00:00`);
   const end = new Date(`${to}T00:00:00`);
+
   let days = 0;
 
   while (start <= end) {
     const day = start.getDay();
-    if (day !== 0 && day !== 6) days++;
+
+    if (day !== 0 && day !== 6) {
+      days++;
+    }
+
     start.setDate(start.getDate() + 1);
   }
 
   return days;
 }
 
+// Format date
 function formatDate(date) {
   if (!date) return "—";
 
@@ -83,64 +75,237 @@ function formatDate(date) {
   });
 }
 
+// Normalize API response
+function normalizeLeave(item) {
+  return {
+    id: item.id ?? item.leaveId,
+    type: item.type ?? item.leaveType,
+    from: item.from ?? item.fromDate,
+    to: item.to ?? item.toDate,
+    days: Number(item.days ?? item.totalDays ?? 0),
+    reason: item.reason ?? "",
+    status: (item.status ?? "Pending").toUpperCase(),
+    attachment: item.attachment ?? item.taskDocument ?? null
+  };
+}
+
+function displayStatus(status) {
+  if (!status) return "Unknown";
+
+  return status.charAt(0) + status.slice(1).toLowerCase();
+}
+
+// Common API request
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    credentials: "include",
+    headers: {
+      ...(options.body ? {
+        "Content-Type": "application/json"
+      } : {}),
+      ...options.headers
+    }
+  });
+
+  const responseText = await response.text();
+
+  let data = null;
+
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      data = { message: responseText };
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message ||
+      data?.error ||
+      `Request failed with status ${response.status}`
+    );
+  }
+
+  return data;
+}
+
 export default function ApplyLeave() {
-  const [leaves, setLeaves] = useState(initialLeaves);
+
+  const [leaves, setLeaves] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const [form, setForm] = useState(emptyForm);
+
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [cancelId, setCancelId] = useState(null);
+
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+
   const [error, setError] = useState("");
+  const [apiError, setApiError] = useState("");
+
+  const [saving, setSaving] = useState(false);
 
   const leaveDays = calculateLeaveDays(form.from, form.to);
 
-  const balanceCards = useMemo(() => {
-    return leaveBalances.map(item => {
-      const approvedDays = leaves
-        .filter(
-          leave =>
-            leave.type === item.name &&
-            leave.status === "Approved"
-        )
-        .reduce((sum, leave) => sum + leave.days, 0);
+  // ==========================================
+  // GET LEAVE APPLICATIONS
+  // ==========================================
 
-      const used = item.used + approvedDays;
-      const remaining = Math.max(0, item.total - used);
+  const fetchLeaves = async () => {
+    try {
+      setLoading(true);
+      setApiError("");
+
+      const response = await apiRequest(API_BASE_URL);
+
+      const records = Array.isArray(response)
+        ? response
+        : response?.data ?? response?.leaves ?? [];
+
+      setLeaves(records.map(normalizeLeave));
+
+    } catch (err) {
+      setApiError(
+        err.message || "Unable to load leave applications."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLeaves();
+  }, []);
+
+  // ==========================================
+  // OVERALL LEAVE USAGE CARDS
+  // ALL STATUSES INCLUDED
+  // ==========================================
+
+  const balanceCards = useMemo(() => {
+
+    // Get unique leave types from database
+    const leaveTypes = [
+      ...new Set(
+        leaves
+          .map(item => item.type)
+          .filter(Boolean)
+      )
+    ];
+
+    return leaveTypes.map(type => {
+
+      const policy = leavePolicy[type] || {
+        total: 0,
+        color: "purple",
+        icon: FileText
+      };
+
+      // Overall leave days for this leave type
+      // Includes PENDING, APPROVED, REJECTED and CANCELLED
+      const used = leaves
+        .filter(item => item.type === type)
+        .reduce(
+          (sum, item) => sum + Number(item.days || 0),
+          0
+        );
+
+      // Remaining balance
+      const remaining = Math.max(
+        0,
+        policy.total - used
+      );
+
+      // Overall usage percentage
+      const percentage = policy.total > 0
+        ? Math.min(100, (used / policy.total) * 100)
+        : 0;
+
+      // Separate status counts
+      const approvedDays = leaves
+        .filter(item =>
+          item.type === type &&
+          item.status === "APPROVED"
+        )
+        .reduce(
+          (sum, item) => sum + Number(item.days || 0),
+          0
+        );
+
+      const pendingDays = leaves
+        .filter(item =>
+          item.type === type &&
+          item.status === "PENDING"
+        )
+        .reduce(
+          (sum, item) => sum + Number(item.days || 0),
+          0
+        );
 
       return {
-        ...item,
+        name: type,
+        total: policy.total,
         used,
+        approvedDays,
+        pendingDays,
         remaining,
-        percentage: Math.min(100, (used / item.total) * 100)
+        color: policy.color,
+        icon: policy.icon,
+        percentage
       };
+
     });
+
   }, [leaves]);
 
+  // ==========================================
+  // TABLE SEARCH AND FILTER
+  // ==========================================
+
   const filteredLeaves = useMemo(() => {
+
     const query = search.trim().toLowerCase();
 
     return leaves
       .filter(item => {
+
         const matchesSearch =
-          item.type.toLowerCase().includes(query) ||
-          item.reason.toLowerCase().includes(query);
+          item.type?.toLowerCase().includes(query) ||
+          item.reason?.toLowerCase().includes(query);
 
         const matchesStatus =
-          filter === "All" || item.status === filter;
+          filter === "All" ||
+          item.status === filter.toUpperCase();
 
         return matchesSearch && matchesStatus;
+
       })
-      .sort((a, b) => b.from.localeCompare(a.from));
+      .sort((a, b) =>
+        (b.from || "").localeCompare(a.from || "")
+      );
+
   }, [leaves, search, filter]);
 
+  // ==========================================
+  // SUMMARY COUNTS
+  // ==========================================
+
   const pendingCount = leaves.filter(
-    item => item.status === "Pending"
+    item => item.status === "PENDING"
   ).length;
 
   const approvedCount = leaves.filter(
-    item => item.status === "Approved"
+    item => item.status === "APPROVED"
   ).length;
+
+  // ==========================================
+  // OPEN ADD MODAL
+  // ==========================================
 
   const openAdd = () => {
     setEditingId(null);
@@ -149,20 +314,31 @@ export default function ApplyLeave() {
     setShowModal(true);
   };
 
+  // ==========================================
+  // OPEN EDIT MODAL
+  // ==========================================
+
   const openEdit = leave => {
-    if (leave.status !== "Pending") return;
+
+    if (leave.status !== "PENDING") return;
 
     setEditingId(leave.id);
+
     setForm({
       type: leave.type,
       from: leave.from,
       to: leave.to,
       reason: leave.reason,
-      attachment: leave.attachment || null
+      attachment: leave.attachment
     });
+
     setError("");
     setShowModal(true);
   };
+
+  // ==========================================
+  // CLOSE MODAL
+  // ==========================================
 
   const closeModal = () => {
     setShowModal(false);
@@ -171,15 +347,26 @@ export default function ApplyLeave() {
     setError("");
   };
 
+  // ==========================================
+  // UPDATE FORM
+  // ==========================================
+
   const updateField = (field, value) => {
+
     setForm(previous => ({
       ...previous,
       [field]: value
     }));
+
     setError("");
   };
 
-  const handleSubmit = event => {
+  // ==========================================
+  // POST / PUT LEAVE APPLICATION
+  // ==========================================
+
+  const handleSubmit = async event => {
+
     event.preventDefault();
 
     if (!form.from || !form.to || !form.reason.trim()) {
@@ -204,14 +391,19 @@ export default function ApplyLeave() {
     const alreadyUsed = leaves
       .filter(item =>
         item.type === form.type &&
-        item.status === "Approved" &&
         item.id !== editingId
       )
-      .reduce((sum, item) => sum + item.days, 0);
+      .reduce(
+        (sum, item) => sum + Number(item.days || 0),
+        0
+      );
 
-    const available = balance
-      ? balance.total - balance.used + alreadyUsed
-      : 0;
+    const totalEntitlement =
+      balance?.total ??
+      leavePolicy[form.type]?.total ??
+      0;
+
+    const available = totalEntitlement - alreadyUsed;
 
     if (leaveDays > Math.max(0, available)) {
       setError(
@@ -223,16 +415,20 @@ export default function ApplyLeave() {
       return;
     }
 
+    // Check overlapping requests
     const hasOverlap = leaves.some(item => {
+
       if (item.id === editingId) return false;
-      if (item.status === "Rejected" || item.status === "Cancelled") {
+
+      if (
+        item.status === "REJECTED" ||
+        item.status === "CANCELLED"
+      ) {
         return false;
       }
 
-      return (
-        form.from <= item.to &&
-        form.to >= item.from
-      );
+      return form.from <= item.to && form.to >= item.from;
+
     });
 
     if (hasOverlap) {
@@ -242,59 +438,148 @@ export default function ApplyLeave() {
       return;
     }
 
-    const record = {
-      ...form,
-      id: editingId || Date.now(),
-      days: leaveDays,
+    const payload = {
+      leaveType: form.type,
+      fromDate: form.from,
+      toDate: form.to,
+      totalDays: leaveDays,
       reason: form.reason.trim(),
-      status: "Pending"
+      taskDocument:
+        typeof form.attachment === "string"
+          ? form.attachment
+          : form.attachment?.name || null
     };
 
-    if (editingId) {
-      setLeaves(previous =>
-        previous.map(item =>
-          item.id === editingId ? record : item
-        )
+    try {
+
+      setSaving(true);
+      setError("");
+
+      if (editingId) {
+
+        await apiRequest(`${API_BASE_URL}/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(payload)
+        });
+
+      } else {
+
+        await apiRequest(API_BASE_URL, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+
+      }
+
+      closeModal();
+
+      // Refresh table and cards
+      await fetchLeaves();
+
+    } catch (err) {
+
+      setError(
+        err.message || "Unable to save leave application."
       );
-    } else {
-      setLeaves(previous => [record, ...previous]);
+
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ==========================================
+  // CANCEL LEAVE
+  // ==========================================
+
+  const handleCancel = async () => {
+
+    try {
+
+      await apiRequest(
+        `${API_BASE_URL}/${cancelId}/cancel`,
+        {
+          method: "PATCH"
+        }
+      );
+
+      setCancelId(null);
+
+      // Refresh table and cards
+      await fetchLeaves();
+
+    } catch (err) {
+
+      setApiError(
+        err.message || "Unable to cancel leave request."
+      );
+
+      setCancelId(null);
+    }
+  };
+
+  // ==========================================
+  // DELETE LEAVE
+  // ==========================================
+
+  const handleDelete = async id => {
+
+    if (!window.confirm(
+      "Are you sure you want to delete this record?"
+    )) {
+      return;
     }
 
-    closeModal();
+    try {
+
+      await apiRequest(`${API_BASE_URL}/${id}`, {
+        method: "DELETE"
+      });
+
+      // Refresh table and cards
+      await fetchLeaves();
+
+    } catch (err) {
+
+      setApiError(
+        err.message || "Unable to delete leave record."
+      );
+    }
   };
 
-  const handleCancel = () => {
-    setLeaves(previous =>
-      previous.map(item =>
-        item.id === cancelId
-          ? { ...item, status: "Cancelled" }
-          : item
-      )
-    );
-    setCancelId(null);
-  };
-
-  const handleDelete = id => {
-    setLeaves(previous =>
-      previous.filter(item => item.id !== id)
-    );
-  };
+  // ==========================================
+  // ATTACHMENT NAME
+  // ==========================================
 
   const selectedAttachmentName = attachment => {
-    if (!attachment) return "Choose a file to upload";
+
+    if (!attachment) {
+      return "Choose a file to upload";
+    }
+
     return typeof attachment === "string"
       ? attachment
       : attachment.name;
   };
 
+  // ==========================================
+  // JSX
+  // ==========================================
+
   return (
+
     <div className="apply-leave-page">
 
-      {/* Header */}
+      {/* PAGE HEADER */}
+
       <header className="leave-page-header">
+
         <div>
-          <span className="leave-eyebrow">TIME OFF MANAGEMENT</span>
+          <span className="leave-eyebrow">
+            TIME OFF MANAGEMENT
+          </span>
+
           <h1>Apply Leave</h1>
+
           <p>
             Manage your leave requests and track your available balance.
           </p>
@@ -308,52 +593,107 @@ export default function ApplyLeave() {
           <Plus size={17} />
           Apply for Leave
         </button>
+
       </header>
 
-      {/* Single row of leave balance cards */}
+      {/* =====================================
+          OVERALL LEAVE USAGE CARDS
+      ====================================== */}
+
       <section className="leave-balance-grid">
+
         {balanceCards.map(item => {
+
           const Icon = item.icon;
 
           return (
-            <article className="leave-balance-card" key={item.name}>
+
+            <article
+              className="leave-balance-card"
+              key={item.name}
+            >
+
               <div className="leave-balance-top">
+
                 <div className={`leave-balance-icon ${item.color}`}>
                   <Icon size={19} />
                 </div>
+
                 <span className="leave-balance-label">
-                  Available
+                  Overall Used
                 </span>
+
               </div>
 
               <div className="leave-balance-numbers">
-                <h2>{item.remaining}</h2>
-                <span>/ {item.total} days</span>
+
+                <h2>{item.used}</h2>
+
+                <span>
+                  / {item.total} days
+                </span>
+
               </div>
 
-              <p className="leave-balance-name">{item.name}</p>
+              <p className="leave-balance-name">
+                {item.name}
+              </p>
 
               <div className="leave-progress">
+
                 <span
                   className={item.color}
-                  style={{ width: `${item.percentage}%` }}
+                  style={{
+                    width: `${item.percentage}%`
+                  }}
                 />
+
               </div>
 
               <div className="leave-balance-footer">
-                <span>{item.used} used</span>
-                <strong>{item.remaining} remaining</strong>
+
+                <span>
+                  {item.approvedDays} approved
+                </span>
+
+                <strong>
+                  {item.pendingDays} pending
+                </strong>
+
               </div>
+
+              <div className="leave-card-pending">
+                {item.remaining} remaining balance
+              </div>
+
             </article>
+
           );
+
         })}
+
+        {!loading && balanceCards.length === 0 && (
+
+          <div className="leave-empty">
+            <FileText size={24} />
+            <strong>No leave records available</strong>
+          </div>
+
+        )}
+
       </section>
 
-      {/* Applications table */}
+      {/* =====================================
+          LEAVE APPLICATION TABLE
+      ====================================== */}
+
       <section className="leave-application-card">
+
         <div className="leave-table-heading">
+
           <div>
             <h2>My Leave Applications</h2>
+
             <p>
               {leaves.length} applications · {pendingCount} pending ·{" "}
               {approvedCount} approved
@@ -363,18 +703,47 @@ export default function ApplyLeave() {
           <span className="leave-record-count">
             {filteredLeaves.length} Records
           </span>
+
         </div>
 
+        {/* API ERROR */}
+
+        {apiError && (
+
+          <div className="leave-form-error">
+
+            <AlertCircle size={16} />
+
+            {apiError}
+
+            <button
+              type="button"
+              onClick={fetchLeaves}
+            >
+              Retry
+            </button>
+
+          </div>
+
+        )}
+
+        {/* SEARCH AND FILTER */}
+
         <div className="leave-toolbar">
+
           <div className="leave-search">
+
             <Search size={17} />
+
             <input
               type="text"
               placeholder="Search leave type or reason..."
               value={search}
               onChange={event => setSearch(event.target.value)}
             />
+
             {search && (
+
               <button
                 type="button"
                 title="Clear search"
@@ -382,7 +751,9 @@ export default function ApplyLeave() {
               >
                 <X size={15} />
               </button>
+
             )}
+
           </div>
 
           <select
@@ -396,10 +767,15 @@ export default function ApplyLeave() {
             <option value="Rejected">Rejected</option>
             <option value="Cancelled">Cancelled</option>
           </select>
+
         </div>
 
+        {/* TABLE */}
+
         <div className="leave-table-wrapper">
+
           <table className="leave-table">
+
             <thead>
               <tr>
                 <th>Leave Type</th>
@@ -414,121 +790,184 @@ export default function ApplyLeave() {
             </thead>
 
             <tbody>
-              {filteredLeaves.map(item => (
-                <tr key={item.id}>
-                  <td>
-                    <strong className="leave-type-text">
-                      {item.type}
-                    </strong>
-                  </td>
 
-                  <td>{formatDate(item.from)}</td>
-                  <td>{formatDate(item.to)}</td>
+              {loading ? (
 
-                  <td>
-                    <strong>{item.days} days</strong>
-                  </td>
-
-                  <td className="leave-reason">
-                    {item.reason}
-                  </td>
-
-                  <td>
-                    {item.attachment ? (
-                      <span
-                        className="leave-document-name"
-                        title={selectedAttachmentName(item.attachment)}
-                      >
-                        <Paperclip size={14} />
-                        {selectedAttachmentName(item.attachment)}
-                      </span>
-                    ) : (
-                      <span className="leave-no-action">—</span>
-                    )}
-                  </td>
-
-                  <td>
-                    <span
-                      className={`leave-status ${item.status.toLowerCase()}`}
-                    >
-                      {item.status}
-                    </span>
-                  </td>
-
-                  <td>
-                    <div className="leave-row-actions">
-                      {item.status === "Pending" ? (
-                        <>
-                          <button
-                            type="button"
-                            title="Edit application"
-                            className="leave-edit-action"
-                            onClick={() => openEdit(item)}
-                          >
-                            <Pencil size={15} />
-                          </button>
-
-                          <button
-                            type="button"
-                            title="Cancel application"
-                            className="leave-delete-action"
-                            onClick={() => setCancelId(item.id)}
-                          >
-                            <XCircle size={16} />
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          title="Delete record"
-                          className="leave-delete-action"
-                          onClick={() => handleDelete(item.id)}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredLeaves.length === 0 && (
                 <tr>
                   <td colSpan="8" className="leave-empty">
+                    Loading leave applications...
+                  </td>
+                </tr>
+
+              ) : (
+
+                filteredLeaves.map(item => (
+
+                  <tr key={item.id}>
+
+                    <td>
+                      <strong className="leave-type-text">
+                        {item.type}
+                      </strong>
+                    </td>
+
+                    <td>{formatDate(item.from)}</td>
+
+                    <td>{formatDate(item.to)}</td>
+
+                    <td>
+                      <strong>{item.days} days</strong>
+                    </td>
+
+                    <td className="leave-reason">
+                      {item.reason}
+                    </td>
+
+                    <td>
+
+                      {item.attachment ? (
+
+                        <span
+                          className="leave-document-name"
+                          title={selectedAttachmentName(item.attachment)}
+                        >
+                          <Paperclip size={14} />
+                          {selectedAttachmentName(item.attachment)}
+                        </span>
+
+                      ) : (
+
+                        <span className="leave-no-action">
+                          —
+                        </span>
+
+                      )}
+
+                    </td>
+
+                    <td>
+
+                      <span
+                        className={`leave-status ${item.status.toLowerCase()}`}
+                      >
+                        {displayStatus(item.status)}
+                      </span>
+
+                    </td>
+
+                    <td>
+
+                      <div className="leave-row-actions">
+
+                        {item.status === "PENDING" ? (
+
+                          <>
+
+                            <button
+                              type="button"
+                              title="Edit application"
+                              className="leave-edit-action"
+                              onClick={() => openEdit(item)}
+                            >
+                              <Pencil size={15} />
+                            </button>
+
+                            <button
+                              type="button"
+                              title="Cancel application"
+                              className="leave-delete-action"
+                              onClick={() => setCancelId(item.id)}
+                            >
+                              <XCircle size={16} />
+                            </button>
+
+                          </>
+
+                        ) : (
+
+                          <button
+                            type="button"
+                            title="Delete record"
+                            className="leave-delete-action"
+                            onClick={() => handleDelete(item.id)}
+                          >
+                            <X size={16} />
+                          </button>
+
+                        )}
+
+                      </div>
+
+                    </td>
+
+                  </tr>
+
+                ))
+
+              )}
+
+              {!loading && filteredLeaves.length === 0 && (
+
+                <tr>
+                  <td colSpan="8" className="leave-empty">
+
                     <FileText size={25} />
-                    <strong>No leave applications found</strong>
+
+                    <strong>
+                      No leave applications found
+                    </strong>
+
                     <span>
                       Try changing your search or status filter.
                     </span>
+
                   </td>
                 </tr>
+
               )}
+
             </tbody>
+
           </table>
+
         </div>
+
       </section>
 
-      {/* Add / Edit modal */}
+      {/* =====================================
+          ADD / EDIT MODAL
+      ====================================== */}
+
       {showModal && (
+
         <div
           className="leave-modal-overlay"
           onClick={closeModal}
         >
+
           <div
             className="leave-modal"
             onClick={event => event.stopPropagation()}
           >
+
             <div className="leave-modal-header">
+
               <div>
-                <span className="leave-eyebrow">LEAVE REQUEST</span>
+
+                <span className="leave-eyebrow">
+                  LEAVE REQUEST
+                </span>
+
                 <h2>
                   {editingId
                     ? "Update Leave Application"
                     : "Apply for Leave"}
                 </h2>
+
                 <p>
                   Enter your leave details below.
                 </p>
+
               </div>
 
               <button
@@ -538,13 +977,17 @@ export default function ApplyLeave() {
               >
                 <X size={20} />
               </button>
+
             </div>
 
             <form onSubmit={handleSubmit}>
+
               <div className="leave-form-grid">
 
                 <div className="leave-form-group full">
+
                   <label>Leave Type *</label>
+
                   <select
                     value={form.type}
                     onChange={event =>
@@ -552,16 +995,23 @@ export default function ApplyLeave() {
                     }
                     required
                   >
-                    {leaveBalances.map(item => (
-                      <option key={item.name} value={item.name}>
-                        {item.name}
+
+                    {Object.keys(leavePolicy).map(type => (
+
+                      <option key={type} value={type}>
+                        {type}
                       </option>
+
                     ))}
+
                   </select>
+
                 </div>
 
                 <div className="leave-form-group">
+
                   <label>From Date *</label>
+
                   <input
                     type="date"
                     value={form.from}
@@ -570,10 +1020,13 @@ export default function ApplyLeave() {
                     }
                     required
                   />
+
                 </div>
 
                 <div className="leave-form-group">
+
                   <label>To Date *</label>
+
                   <input
                     type="date"
                     min={form.from || undefined}
@@ -583,10 +1036,13 @@ export default function ApplyLeave() {
                     }
                     required
                   />
+
                 </div>
 
                 <div className="leave-form-group full">
+
                   <label>Reason for Leave *</label>
+
                   <textarea
                     rows="3"
                     placeholder="Enter your reason for leave..."
@@ -596,16 +1052,23 @@ export default function ApplyLeave() {
                     }
                     required
                   />
+
                 </div>
 
                 <div className="leave-form-group full">
-                  <label>Supporting Document (Optional)</label>
+
+                  <label>
+                    Supporting Document (Optional)
+                  </label>
 
                   <label className="leave-upload">
+
                     <Upload size={18} />
+
                     <span>
                       {selectedAttachmentName(form.attachment)}
                     </span>
+
                     <input
                       type="file"
                       accept=".pdf,.jpg,.jpeg,.png"
@@ -616,22 +1079,30 @@ export default function ApplyLeave() {
                         )
                       }
                     />
+
                   </label>
 
                   <small>
                     Accepted formats: PDF, JPG, PNG
                   </small>
+
                 </div>
+
               </div>
 
+              {/* CALCULATED DAYS */}
+
               <div className="leave-days-preview">
+
                 <div>
                   <CalendarDays size={19} />
                   <span>Calculated Leave Days</span>
                 </div>
+
                 <strong>
                   {leaveDays} {leaveDays === 1 ? "Day" : "Days"}
                 </strong>
+
               </div>
 
               <p className="leave-calculation-note">
@@ -640,17 +1111,21 @@ export default function ApplyLeave() {
               </p>
 
               {error && (
+
                 <div className="leave-form-error">
                   <AlertCircle size={16} />
                   {error}
                 </div>
+
               )}
 
               <div className="leave-modal-footer">
+
                 <button
                   type="button"
                   className="leave-cancel-btn"
                   onClick={closeModal}
+                  disabled={saving}
                 >
                   Cancel
                 </button>
@@ -658,33 +1133,52 @@ export default function ApplyLeave() {
                 <button
                   type="submit"
                   className="leave-primary-btn"
+                  disabled={saving}
                 >
+
                   <Save size={16} />
-                  {editingId
-                    ? "Update Request"
-                    : "Submit Application"}
+
+                  {saving
+                    ? "Saving..."
+                    : editingId
+                      ? "Update Request"
+                      : "Submit Application"}
+
                 </button>
+
               </div>
+
             </form>
+
           </div>
+
         </div>
+
       )}
 
-      {/* Cancel confirmation */}
+      {/* =====================================
+          CANCEL CONFIRMATION
+      ====================================== */}
+
       {cancelId !== null && (
+
         <div className="leave-modal-overlay">
+
           <div className="leave-confirm-modal">
+
             <div className="leave-confirm-icon">
               <XCircle size={25} />
             </div>
 
             <h2>Cancel Leave Request?</h2>
+
             <p>
               Are you sure you want to cancel this pending leave
               application?
             </p>
 
             <div className="leave-modal-footer">
+
               <button
                 type="button"
                 className="leave-cancel-btn"
@@ -700,10 +1194,15 @@ export default function ApplyLeave() {
               >
                 Yes, Cancel
               </button>
+
             </div>
+
           </div>
+
         </div>
+
       )}
+
     </div>
   );
 }

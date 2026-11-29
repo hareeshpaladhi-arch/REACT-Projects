@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import ReactECharts from "echarts-for-react";
 
 import {
@@ -12,229 +12,768 @@ import {
   BriefcaseBusiness,
   ChevronDown,
   CalendarCheck,
+  RefreshCw
 } from "lucide-react";
 
 import "./Dashboard.css";
 
-const summaryCards = [
-  {
-    title: "Total Working Hours",
-    value: "38.5",
-    unit: "hrs",
-    description: "Compared to 35.5 hrs last week",
-    icon: Clock3,
-    color: "purple",
-    change: "+8.5%",
-  },
-  {
-    title: "Average Daily Hours",
-    value: "7.7",
-    unit: "hrs",
-    description: "Across 5 working days",
-    icon: Timer,
-    color: "blue",
-    change: "+4.2%",
-  },
-  {
-    title: "Available Leave",
-    value: "32",
-    unit: "days",
-    description: "Your remaining leave balance",
-    icon: CalendarDays,
-    color: "orange",
-    change: "Available",
-  },
-  {
-    title: "Approved Leaves",
-    value: "5",
-    unit: "days",
-    description: "Leave days used this year",
-    icon: CheckCircle2,
-    color: "green",
-    change: "This year",
-  },
-];
+const TIMESHEET_API = "http://localhost:8082/api/worksync/timesheet";
+const LEAVE_API = "http://localhost:8082/api/worksync/leave";
 
-const weeklyHours = [
-  { day: "Mon", hours: 8 },
-  { day: "Tue", hours: 7.5 },
-  { day: "Wed", hours: 8 },
-  { day: "Thu", hours: 7 },
-  { day: "Fri", hours: 8 },
-  { day: "Sat", hours: 0 },
-  { day: "Sun", hours: 0 },
-];
+// ------------------------------------
+// COMMON HELPERS
+// ------------------------------------
 
-const leaveCategories = [
-  {
-    name: "Casual Leave",
-    used: 3,
-    total: 12,
-    color: "#7568EA",
-    className: "casual",
-  },
-  {
-    name: "Sick Leave",
-    used: 1,
-    total: 8,
-    color: "#F2A65A",
-    className: "sick",
-  },
-  {
-    name: "Earned Leave",
-    used: 1,
-    total: 12,
-    color: "#21B995",
-    className: "earned",
-  },
-  {
-    name: "Comp Off",
-    used: 0,
-    total: 8,
-    color: "#E77DA9",
-    className: "comp",
-  },
-];
+const getField = (obj, names, fallback = null) => {
+  if (!obj || typeof obj !== "object") return fallback;
 
-const leaveTotal = leaveCategories.reduce(
-  (sum, item) => sum + item.total,
-  0
-);
+  for (const name of names) {
+    const key = Object.keys(obj).find(
+      item => item.toLowerCase() === name.toLowerCase()
+    );
 
-const leaveUsed = leaveCategories.reduce(
-  (sum, item) => sum + item.used,
-  0
-);
+    if (
+      key &&
+      obj[key] !== null &&
+      obj[key] !== undefined &&
+      obj[key] !== ""
+    ) {
+      return obj[key];
+    }
+  }
 
-const leaveAvailable = leaveTotal - leaveUsed;
-
-const balancePercentage = Math.round(
-  (leaveAvailable / leaveTotal) * 100
-);
-
-const timesheetOption = {
-  tooltip: {
-    trigger: "axis",
-    backgroundColor: "#20243A",
-    borderWidth: 0,
-    padding: 10,
-    textStyle: {
-      color: "#fff",
-      fontSize: 12,
-    },
-    formatter: (params) =>
-      `${params[0].axisValue}<br/>${params[0].value} working hours`,
-  },
-
-  grid: {
-    left: 8,
-    right: 12,
-    top: 20,
-    bottom: 12,
-    containLabel: true,
-  },
-
-  xAxis: {
-    type: "category",
-    data: weeklyHours.map((item) => item.day),
-    axisTick: { show: false },
-    axisLine: { show: false },
-    axisLabel: {
-      color: "#9298AA",
-      fontSize: 11,
-      margin: 13,
-    },
-  },
-
-  yAxis: {
-    type: "value",
-    min: 0,
-    max: 10,
-    interval: 2,
-    axisTick: { show: false },
-    axisLine: { show: false },
-    axisLabel: {
-      color: "#A0A5B5",
-      fontSize: 10,
-    },
-    splitLine: {
-      lineStyle: {
-        color: "#ECEEF4",
-        type: "dashed",
-      },
-    },
-  },
-
-  series: [
-    {
-      type: "bar",
-      data: weeklyHours.map((item) => item.hours),
-      barWidth: "42%",
-      showBackground: true,
-
-      backgroundStyle: {
-        color: "#F2F1FC",
-        borderRadius: [7, 7, 0, 0],
-      },
-
-      itemStyle: {
-        color: "#7568EA",
-        borderRadius: [7, 7, 0, 0],
-      },
-
-      emphasis: {
-        itemStyle: {
-          color: "#5144CF",
-        },
-      },
-    },
-  ],
+  return fallback;
 };
 
-const leaveBalanceOption = {
-  tooltip: {
-    show: true,
-    trigger: "item",
-    formatter: "{b}: {c} days",
-  },
+const getRecords = response => {
+  if (Array.isArray(response)) return response;
 
-  series: [
-    {
-      type: "pie",
-      radius: ["76%", "91%"],
-      center: ["50%", "50%"],
-      avoidLabelOverlap: true,
+  const candidates = [
+    response?.data,
+    response?.content,
+    response?.timesheets,
+    response?.leaves,
+    response?.records
+  ];
 
-      label: { show: false },
+  for (const item of candidates) {
+    if (Array.isArray(item)) return item;
 
-      itemStyle: {
-        borderWidth: 3,
-        borderColor: "#fff",
-        borderRadius: 8,
-      },
+    if (item && typeof item === "object") {
+      const nested = getRecords(item);
+      if (nested.length > 0) return nested;
+    }
+  }
 
-      data: [
-        {
-          value: leaveAvailable,
-          name: "Available",
-          itemStyle: { color: "#7568EA" },
-        },
-        {
-          value: leaveUsed,
-          name: "Used",
-          itemStyle: { color: "#EDEBFA" },
-        },
-      ],
-    },
-  ],
+  return [];
 };
+
+const getDate = value => {
+  if (!value) return null;
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const getDateOnly = date => {
+  if (!date) return "";
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const formatHours = value => Number(value || 0).toFixed(1);
+
+const formatDate = value => {
+  if (!value) return "--";
+
+  return value.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  });
+};
+
+// ------------------------------------
+// TIMESHEET HELPERS
+// ------------------------------------
+
+const getTimesheetDate = item =>
+  getDate(
+    getField(item, [
+      "workDate",
+      "date",
+      "timesheetDate",
+      "entryDate"
+    ])
+  );
+
+const parseTime = value => {
+  if (!value) return null;
+
+  const parts = String(value).split(":");
+
+  if (parts.length < 2) return null;
+
+  const hours = Number(parts[0]);
+  const minutes = Number(parts[1]);
+  const seconds = Number(parts[2] || 0);
+
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) {
+    return null;
+  }
+
+  return hours * 60 + minutes + seconds / 60;
+};
+
+const getWorkingHours = item => {
+  const directHours = getField(item, [
+    "workingHours",
+    "totalHours",
+    "loggedHours",
+    "hoursWorked",
+    "durationHours"
+  ]);
+
+  if (directHours !== null) {
+    const value = Number(directHours);
+
+    if (Number.isFinite(value)) {
+      return Math.max(0, value);
+    }
+  }
+
+  const checkIn = getField(item, [
+    "checkIn",
+    "checkInTime",
+    "inTime"
+  ]);
+
+  const checkOut = getField(item, [
+    "checkOut",
+    "checkOutTime",
+    "outTime"
+  ]);
+
+  if (checkIn && checkOut) {
+    const start = parseTime(checkIn);
+    const end = parseTime(checkOut);
+
+    if (start !== null && end !== null) {
+      let minutes = end - start;
+
+      if (minutes < 0) minutes += 1440;
+
+      const breakMinutes = Number(
+        getField(item, ["breakMinutes"], 0)
+      );
+
+      minutes -= Number.isFinite(breakMinutes)
+        ? breakMinutes
+        : 0;
+
+      return Math.max(0, minutes / 60);
+    }
+  }
+
+  return 0;
+};
+
+// ------------------------------------
+// LEAVE HELPERS
+// ------------------------------------
+
+const getLeaveFromDate = item =>
+  getDate(
+    getField(item, [
+      "fromDate",
+      "startDate",
+      "leaveStartDate"
+    ])
+  );
+
+const getLeaveToDate = item =>
+  getDate(
+    getField(item, [
+      "toDate",
+      "endDate",
+      "leaveEndDate"
+    ])
+  );
+
+const getLeaveStatus = item =>
+  String(
+    getField(item, ["status", "leaveStatus"], "")
+  ).trim().toUpperCase();
+
+const getLeaveType = item =>
+  String(
+    getField(
+      item,
+      ["leaveType", "type", "leaveCategory"],
+      "Other"
+    )
+  );
+
+const getLeaveDays = item => {
+  const directDays = Number(
+    getField(item, [
+      "totalDays",
+      "numberOfDays",
+      "leaveDays"
+    ])
+  );
+
+  if (Number.isFinite(directDays) && directDays > 0) {
+    return directDays;
+  }
+
+  const from = getLeaveFromDate(item);
+  const to = getLeaveToDate(item);
+
+  if (!from || !to) return 0;
+
+  return Math.max(
+    0,
+    Math.round((to - from) / 86400000) + 1
+  );
+};
+
+const getLeaveAllocation = response => {
+  const source = response?.data || response;
+
+  const direct = getField(source, [
+    "totalAllocated",
+    "allocatedDays",
+    "totalLeaveAllocation",
+    "annualLeaveAllocation",
+    "leaveEntitlement"
+  ]);
+
+  if (
+    direct !== null &&
+    Number.isFinite(Number(direct))
+  ) {
+    return Number(direct);
+  }
+
+  const allocations = getField(source, [
+    "leaveBalances",
+    "leaveAllocations"
+  ]);
+
+  if (Array.isArray(allocations)) {
+    return allocations.reduce((total, item) => {
+      const value = Number(
+        getField(item, [
+          "allocatedDays",
+          "totalAllocated",
+          "entitledDays"
+        ], 0)
+      );
+
+      return total + (
+        Number.isFinite(value) ? value : 0
+      );
+    }, 0);
+  }
+
+  return null;
+};
+
+const getWeekStart = date => {
+  const result = new Date(date);
+
+  result.setHours(0, 0, 0, 0);
+
+  const day = result.getDay();
+
+  result.setDate(
+    result.getDate() - (day === 0 ? 6 : day - 1)
+  );
+
+  return result;
+};
+
+const getLeaveColor = name => {
+  const type = name.toLowerCase();
+
+  if (type.includes("casual")) return "#7568EA";
+  if (type.includes("sick")) return "#F2A65A";
+  if (type.includes("earned") || type.includes("annual")) {
+    return "#21B995";
+  }
+  if (type.includes("comp")) return "#E77DA9";
+
+  return "#6B9CEB";
+};
+
+// ------------------------------------
+// DASHBOARD
+// ------------------------------------
 
 export default function Dashboard() {
-  const currentDate = new Date().toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  const [timesheets, setTimesheets] = useState([]);
+  const [leaves, setLeaves] = useState([]);
+  const [leaveAllocation, setLeaveAllocation] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const currentYear = new Date().getFullYear();
+
+  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [weekOffset, setWeekOffset] = useState(0);
+
+  // ------------------------------------
+  // API FETCH
+  // ------------------------------------
+
+  const fetchDashboardData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const [timesheetResponse, leaveResponse] =
+        await Promise.all([
+          fetch(TIMESHEET_API, {
+            method: "GET",
+            credentials: "include",
+            headers: {
+              Accept: "application/json"
+            }
+          }),
+
+          fetch(LEAVE_API, {
+            method: "GET",
+            credentials: "include",
+            headers: {
+              Accept: "application/json"
+            }
+          })
+        ]);
+
+      if (!timesheetResponse.ok) {
+        throw new Error(
+          `Timesheet API failed: ${timesheetResponse.status}`
+        );
+      }
+
+      if (!leaveResponse.ok) {
+        throw new Error(
+          `Leave API failed: ${leaveResponse.status}`
+        );
+      }
+
+      const timesheetData = await timesheetResponse.json();
+      const leaveData = await leaveResponse.json();
+
+      setTimesheets(getRecords(timesheetData));
+      setLeaves(getRecords(leaveData));
+      setLeaveAllocation(getLeaveAllocation(leaveData));
+
+    } catch (err) {
+      console.error("Dashboard API error:", err);
+
+      setError(
+        err.message || "Unable to load dashboard data."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  // ------------------------------------
+  // WEEKLY TIMESHEET DATA
+  // ------------------------------------
+
+  const weeklyData = useMemo(() => {
+    const start = getWeekStart(new Date());
+
+    start.setDate(start.getDate() + weekOffset * 7);
+
+    const dayNames = [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun"
+    ];
+
+    const days = dayNames.map((day, index) => {
+      const date = new Date(start);
+
+      date.setDate(date.getDate() + index);
+
+      const entries = timesheets.filter(item => {
+        const workDate = getTimesheetDate(item);
+
+        return (
+          workDate &&
+          getDateOnly(workDate) === getDateOnly(date)
+        );
+      });
+
+      const hours = entries.reduce(
+        (total, item) => total + getWorkingHours(item),
+        0
+      );
+
+      return {
+        day,
+        date,
+        hours
+      };
+    });
+
+    const total = days.reduce(
+      (sum, item) => sum + item.hours,
+      0
+    );
+
+    const workingDays = days.filter(
+      item => item.hours > 0
+    ).length;
+
+    return {
+      days,
+      total,
+      workingDays,
+      average: workingDays ? total / workingDays : 0,
+      percentage: Math.min((total / 40) * 100, 100)
+    };
+  }, [timesheets, weekOffset]);
+
+  // ------------------------------------
+  // YEARLY LEAVE APPLICATIONS
+  // ------------------------------------
+
+  const yearlyLeaves = useMemo(() => {
+    const yearStart = new Date(selectedYear, 0, 1);
+    const yearEnd = new Date(selectedYear + 1, 0, 1);
+
+    return leaves.filter(item => {
+      const from = getLeaveFromDate(item);
+      const to = getLeaveToDate(item);
+
+      if (!from || !to) return false;
+
+      return from < yearEnd && to >= yearStart;
+    });
+  }, [leaves, selectedYear]);
+
+  // ALL APPLIED LEAVES
+  const appliedLeaves = yearlyLeaves;
+
+  // APPROVED LEAVES
+  const approvedLeaves = useMemo(
+    () =>
+      yearlyLeaves.filter(
+        item => getLeaveStatus(item) === "APPROVED"
+      ),
+    [yearlyLeaves]
+  );
+
+  // PENDING LEAVES
+  const pendingLeaves = useMemo(
+    () =>
+      yearlyLeaves.filter(
+        item => getLeaveStatus(item) === "PENDING"
+      ),
+    [yearlyLeaves]
+  );
+
+  // REJECTED LEAVES
+  const rejectedLeaves = useMemo(
+    () =>
+      yearlyLeaves.filter(
+        item => getLeaveStatus(item) === "REJECTED"
+      ),
+    [yearlyLeaves]
+  );
+
+  // TOTAL APPLIED DAYS
+  const appliedLeaveDays = useMemo(
+    () =>
+      appliedLeaves.reduce(
+        (total, item) => total + getLeaveDays(item),
+        0
+      ),
+    [appliedLeaves]
+  );
+
+  // TOTAL APPROVED DAYS
+  const leaveUsed = useMemo(
+    () =>
+      approvedLeaves.reduce(
+        (total, item) => total + getLeaveDays(item),
+        0
+      ),
+    [approvedLeaves]
+  );
+
+  // AVAILABLE LEAVE
+  const leaveAvailable =
+    leaveAllocation !== null
+      ? Math.max(0, leaveAllocation - leaveUsed)
+      : null;
+
+  // ------------------------------------
+  // LEAVE TYPE BREAKDOWN
+  // ALL APPLIED LEAVES
+  // ------------------------------------
+
+  const leaveCategories = useMemo(() => {
+    const categories = {};
+
+    appliedLeaves.forEach(item => {
+      const name = getLeaveType(item);
+      const key = name.toLowerCase();
+
+      if (!categories[key]) {
+        categories[key] = {
+          name,
+          used: 0,
+          color: getLeaveColor(name)
+        };
+      }
+
+      categories[key].used += getLeaveDays(item);
+    });
+
+    return Object.values(categories);
+  }, [appliedLeaves]);
+
+  // ------------------------------------
+  // TIMESHEET CHART
+  // ------------------------------------
+
+  const timesheetOption = useMemo(() => ({
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: "#20243A",
+      borderWidth: 0,
+      textStyle: {
+        color: "#FFFFFF",
+        fontSize: 12
+      },
+      formatter: params =>
+        `${params[0].axisValue}<br/>${formatHours(
+          params[0].value
+        )} working hours`
+    },
+
+    grid: {
+      left: 8,
+      right: 12,
+      top: 20,
+      bottom: 12,
+      containLabel: true
+    },
+
+    xAxis: {
+      type: "category",
+      data: weeklyData.days.map(item => item.day),
+      axisTick: {
+        show: false
+      },
+      axisLine: {
+        show: false
+      },
+      axisLabel: {
+        color: "#9298AA",
+        fontSize: 11,
+        margin: 13
+      }
+    },
+
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: 10,
+      interval: 2,
+      axisTick: {
+        show: false
+      },
+      axisLine: {
+        show: false
+      },
+      axisLabel: {
+        color: "#A0A5B5",
+        fontSize: 10
+      },
+      splitLine: {
+        lineStyle: {
+          color: "#ECEEF4",
+          type: "dashed"
+        }
+      }
+    },
+
+    series: [
+      {
+        type: "bar",
+        data: weeklyData.days.map(item => item.hours),
+        barWidth: "42%",
+        showBackground: true,
+
+        backgroundStyle: {
+          color: "#F2F1FC",
+          borderRadius: [7, 7, 0, 0]
+        },
+
+        itemStyle: {
+          color: "#7568EA",
+          borderRadius: [7, 7, 0, 0]
+        }
+      }
+    ]
+  }), [weeklyData]);
+
+  // ------------------------------------
+  // LEAVE DONUT CHART
+  // ------------------------------------
+
+  const leaveBalanceOption = useMemo(() => ({
+    tooltip: {
+      trigger: "item",
+      formatter: "{b}: {c} days"
+    },
+
+    series: [
+      {
+        type: "pie",
+        radius: ["76%", "91%"],
+        center: ["50%", "50%"],
+        label: {
+          show: false
+        },
+        itemStyle: {
+          borderWidth: 3,
+          borderColor: "#FFFFFF",
+          borderRadius: 8
+        },
+        data: [
+          {
+            name: "Applied",
+            value: appliedLeaveDays,
+            itemStyle: {
+              color: "#7568EA"
+            }
+          },
+          {
+            name: "Approved",
+            value: leaveUsed,
+            itemStyle: {
+              color: "#21B995"
+            }
+          },
+          {
+            name: "Pending",
+            value: pendingLeaves.reduce(
+              (sum, item) => sum + getLeaveDays(item),
+              0
+            ),
+            itemStyle: {
+              color: "#F2A65A"
+            }
+          },
+          {
+            name: "Rejected",
+            value: rejectedLeaves.reduce(
+              (sum, item) => sum + getLeaveDays(item),
+              0
+            ),
+            itemStyle: {
+              color: "#E77DA9"
+            }
+          }
+        ]
+      }
+    ]
+  }), [
+    appliedLeaveDays,
+    leaveUsed,
+    pendingLeaves,
+    rejectedLeaves
+  ]);
+
+  // ------------------------------------
+  // EXISTING FOUR SUMMARY CARDS
+  // ------------------------------------
+
+  const summaryCards = [
+    {
+      title: "Total Working Hours",
+      value: formatHours(weeklyData.total),
+      unit: "hrs",
+      description: "This week's logged hours",
+      icon: Clock3,
+      color: "purple",
+      change: `${weeklyData.workingDays} working days`
+    },
+    {
+      title: "Average Daily Hours",
+      value: formatHours(weeklyData.average),
+      unit: "hrs",
+      description: "Average per working day",
+      icon: Timer,
+      color: "blue",
+      change: "This week"
+    },
+    {
+      title: "Applied Leaves",
+      value: appliedLeaves.length,
+      unit: "requests",
+      description: `${formatHours(appliedLeaveDays)} days requested`,
+      icon: CalendarDays,
+      color: "orange",
+      change: `${pendingLeaves.length} pending`
+    },
+    {
+      title: "Approved Leaves",
+      value: approvedLeaves.length,
+      unit: "requests",
+      description: `${formatHours(leaveUsed)} days approved`,
+      icon: CheckCircle2,
+      color: "green",
+      change: `${rejectedLeaves.length} rejected`
+    }
+  ];
+
+  // ------------------------------------
+  // DISPLAY VALUES
+  // ------------------------------------
+
+  const balancePercentage =
+    leaveAllocation !== null && leaveAllocation > 0
+      ? Math.round(
+          (leaveAvailable / leaveAllocation) * 100
+        )
+      : 0;
+
+  const displayDate = new Date().toLocaleDateString(
+    "en-IN",
+    {
+      day: "2-digit",
+      month: "long",
+      year: "numeric"
+    }
+  );
+
+  // ------------------------------------
+  // UI
+  // ------------------------------------
 
   return (
     <div className="dashboard-page">
@@ -257,14 +796,44 @@ export default function Dashboard() {
 
         <div className="dashboard-date">
           <CalendarDays size={16} />
-          {currentDate}
+
+          {displayDate}
+
+          <button
+            type="button"
+            onClick={fetchDashboardData}
+            disabled={loading}
+            title="Refresh dashboard"
+            style={{
+              border: 0,
+              background: "transparent",
+              cursor: "pointer",
+              color: "inherit",
+              display: "flex",
+              alignItems: "center"
+            }}
+          >
+            <RefreshCw size={15} />
+          </button>
         </div>
       </div>
 
-      {/* SUMMARY CARDS */}
+      {error && (
+        <div style={{
+          padding: "10px 14px",
+          borderRadius: 8,
+          background: "#FFF0F0",
+          color: "#C0392B",
+          fontSize: 13
+        }}>
+          {error}
+        </div>
+      )}
+
+      {/* FOUR EXISTING CARDS */}
 
       <div className="summary-grid">
-        {summaryCards.map((card) => {
+        {summaryCards.map(card => {
           const Icon = card.icon;
 
           return (
@@ -276,15 +845,12 @@ export default function Dashboard() {
                 </div>
 
                 <span className={`summary-change ${card.color}`}>
-                  {card.color !== "orange" && (
-                    <TrendingUp size={12} />
-                  )}
                   {card.change}
                 </span>
               </div>
 
               <div className="summary-value">
-                {card.value}
+                {loading ? "..." : card.value}
                 <span>{card.unit}</span>
               </div>
 
@@ -301,22 +867,23 @@ export default function Dashboard() {
         })}
       </div>
 
-      {/* ANALYTICS HEADING */}
+      {/* EXISTING ANALYTICS HEADING */}
 
       <div className="dashboard-section-heading">
         <div>
           <h2>Work Analytics</h2>
+
           <p>
             Track your productivity and leave utilization.
           </p>
         </div>
       </div>
 
-      {/* CHARTS */}
+      {/* TWO EXISTING CHARTS */}
 
       <div className="charts-grid">
 
-        {/* TIMESHEET OVERVIEW */}
+        {/* TIMESHEET CHART */}
 
         <section className="chart-card">
 
@@ -333,10 +900,42 @@ export default function Dashboard() {
               <p>Daily working hours and productivity</p>
             </div>
 
-            <button className="chart-filter">
-              This week
-              <ChevronDown size={14} />
-            </button>
+            <div className="chart-filter">
+
+              <button
+                type="button"
+                onClick={() =>
+                  setWeekOffset(value => value - 1)
+                }
+                style={{
+                  border: 0,
+                  background: "transparent",
+                  cursor: "pointer"
+                }}
+              >
+                ‹
+              </button>
+
+              {weekOffset === 0
+                ? "This week"
+                : `${Math.abs(weekOffset)} week(s) ago`}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setWeekOffset(value => Math.min(0, value + 1))
+                }
+                disabled={weekOffset === 0}
+                style={{
+                  border: 0,
+                  background: "transparent",
+                  cursor: "pointer"
+                }}
+              >
+                ›
+              </button>
+
+            </div>
           </div>
 
           <div className="chart-highlight">
@@ -346,21 +945,28 @@ export default function Dashboard() {
               </div>
 
               <div className="highlight-value">
-                38.5 <span>hrs</span>
+                {loading ? "..." : formatHours(weeklyData.total)}
+                <span>hrs</span>
 
                 <span className="highlight-growth">
                   <ArrowUpRight size={13} />
-                  8.5%
+                  {formatHours(weeklyData.percentage)}%
                 </span>
               </div>
             </div>
 
             <div className="highlight-side">
               <span>Weekly target</span>
+
               <strong>40 hrs</strong>
 
               <div className="progress-track">
-                <div className="progress-fill purple-fill" />
+                <div
+                  className="progress-fill purple-fill"
+                  style={{
+                    width: `${weeklyData.percentage}%`
+                  }}
+                />
               </div>
             </div>
           </div>
@@ -370,17 +976,16 @@ export default function Dashboard() {
               option={timesheetOption}
               notMerge={true}
               lazyUpdate={true}
-              opts={{ renderer: "canvas" }}
               style={{
                 width: "100%",
-                height: "100%",
+                height: "100%"
               }}
             />
           </div>
 
         </section>
 
-        {/* LEAVE OVERVIEW */}
+        {/* LEAVE CHART */}
 
         <section className="chart-card leave-overview-card">
 
@@ -394,49 +999,75 @@ export default function Dashboard() {
                 <h2>Leave Overview</h2>
               </div>
 
-              <p>Your annual leave balance and utilization</p>
+              <p>Your applied leave and utilization</p>
             </div>
 
-            <button className="chart-filter">
-              2026
+            <div className="chart-filter">
+              <select
+                value={selectedYear}
+                onChange={event =>
+                  setSelectedYear(Number(event.target.value))
+                }
+                style={{
+                  border: 0,
+                  outline: "none",
+                  background: "transparent",
+                  cursor: "pointer",
+                  color: "inherit"
+                }}
+              >
+                {[currentYear, currentYear - 1, currentYear - 2].map(year => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+
               <ChevronDown size={14} />
-            </button>
+            </div>
           </div>
 
-          {/* BALANCE */}
+          {/* LEAVE BALANCE */}
 
           <div className="leave-balance-panel">
 
             <div className="leave-balance-main">
+
               <span className="leave-label">
-                AVAILABLE LEAVES
+                APPLIED LEAVE DAYS
               </span>
 
               <div className="leave-balance-value">
-                {leaveAvailable}
+                {loading ? "..." : formatHours(appliedLeaveDays)}
                 <span>days</span>
               </div>
 
               <span className="leave-subtitle">
-                Remaining leave balance
+                {appliedLeaves.length} leave requests
               </span>
+
             </div>
 
             <div className="leave-circle">
+
               <ReactECharts
                 option={leaveBalanceOption}
                 notMerge={true}
                 lazyUpdate={true}
                 style={{
                   width: "100%",
-                  height: "100%",
+                  height: "100%"
                 }}
               />
 
               <div className="leave-circle-center">
-                <strong>{balancePercentage}%</strong>
-                <span>Balance</span>
+                <strong>
+                  {loading ? "..." : appliedLeaves.length}
+                </strong>
+
+                <span>Applied</span>
               </div>
+
             </div>
 
           </div>
@@ -449,8 +1080,8 @@ export default function Dashboard() {
               <span className="leave-stat-dot purple-dot" />
 
               <div>
-                <strong>{leaveTotal}</strong>
-                <span>Total Allocated</span>
+                <strong>{appliedLeaves.length}</strong>
+                <span>Applied</span>
               </div>
             </div>
 
@@ -458,8 +1089,8 @@ export default function Dashboard() {
               <span className="leave-stat-dot orange-dot" />
 
               <div>
-                <strong>{leaveUsed}</strong>
-                <span>Used Leaves</span>
+                <strong>{approvedLeaves.length}</strong>
+                <span>Approved</span>
               </div>
             </div>
 
@@ -467,100 +1098,79 @@ export default function Dashboard() {
               <span className="leave-stat-dot green-dot" />
 
               <div>
-                <strong>{leaveAvailable}</strong>
-                <span>Available</span>
+                <strong>{pendingLeaves.length}</strong>
+                <span>Pending</span>
               </div>
             </div>
 
           </div>
 
-          {/* CATEGORY BREAKDOWN */}
+          {/* LEAVE BREAKDOWN */}
 
           <div className="leave-category-heading">
             <strong>Leave Breakdown</strong>
-            <span>Used days</span>
+            <span>Applied days</span>
           </div>
 
           <div className="leave-category-list">
 
-            {leaveCategories.map((leave) => {
-              const percentage =
-                leave.total > 0
-                  ? (leave.used / leave.total) * 100
+            {leaveCategories.length === 0 ? (
+              <div style={{
+                padding: 15,
+                textAlign: "center",
+                color: "#9298AA",
+                fontSize: 12
+              }}>
+                {loading
+                  ? "Loading leave data..."
+                  : "No leave applications for this year."}
+              </div>
+            ) : (
+              leaveCategories.map(item => {
+                const percentage = appliedLeaveDays > 0
+                  ? (item.used / appliedLeaveDays) * 100
                   : 0;
 
-              return (
-                <div
-                  className="leave-category-item"
-                  key={leave.name}
-                >
+                return (
+                  <div
+                    className="leave-category-item"
+                    key={item.name}
+                  >
 
-                  <div className="leave-category-info">
+                    <div className="leave-category-info">
+                      <div className="leave-category-name">
+                        <span
+                          className="category-dot"
+                          style={{
+                            background: item.color
+                          }}
+                        />
 
-                    <div className="leave-category-name">
-                      <span
-                        className={`category-dot ${leave.className}`}
-                      />
+                        {item.name}
+                      </div>
 
-                      {leave.name}
+                      <strong>
+                        {formatHours(item.used)} days
+                      </strong>
                     </div>
 
-                    <strong>
-                      {leave.used} {leave.used === 1 ? "day" : "days"}
-                    </strong>
+                    <div className="leave-progress">
+                      <span
+                        style={{
+                          width: `${percentage}%`,
+                          background: item.color
+                        }}
+                      />
+                    </div>
 
                   </div>
-
-                  <div className="leave-progress">
-                    <span
-                      style={{
-                        width: `${percentage}%`,
-                        background: leave.color,
-                      }}
-                    />
-                  </div>
-
-                </div>
-              );
-            })}
+                );
+              })
+            )}
 
           </div>
 
         </section>
-
-      </div>
-
-      {/* BOTTOM INFORMATION */}
-
-      <div className="dashboard-bottom">
-
-        <div className="bottom-info">
-          <div className="bottom-info-icon">
-            <Clock3 size={17} />
-          </div>
-
-          <div>
-            <strong>Weekly work summary</strong>
-
-            <p>
-              You've completed 96% of your weekly working hour target.
-            </p>
-          </div>
-        </div>
-
-        <div className="bottom-info">
-          <div className="bottom-info-icon green-icon">
-            <CheckCircle2 size={17} />
-          </div>
-
-          <div>
-            <strong>Leave balance status</strong>
-
-            <p>
-              You have {leaveAvailable} leave days available this year.
-            </p>
-          </div>
-        </div>
 
       </div>
 

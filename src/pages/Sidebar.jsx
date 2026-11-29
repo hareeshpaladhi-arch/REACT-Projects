@@ -1,6 +1,7 @@
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../AuthContext";
 
 import {
   LayoutDashboard,
@@ -30,34 +31,22 @@ const menuItems = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Timesheet", icon: Clock },
   { name: "Apply Leave", icon: CalendarPlus },
-  { name: "Approvals", icon: ClipboardCheck },
+  { name: "Approvals", icon: ClipboardCheck, adminOnly: true },
   { name: "Holidays", icon: CalendarDays }
 ];
 
 const defaultProfile = {
-  name: "Hareesh Paladi",
-  employeeId: "EMP-1024",
-  designation: "Software Developer",
-  department: "Engineering",
-  email: "hareesh@example.com",
-  phone: "+91 98765 43210",
-  location: "Hyderabad, Telangana",
-  joiningDate: "2022-06-14",
-  manager: "Project Manager",
+  name: "",
+  employeeId: "",
+  designation: "",
+  department: "",
+  email: "",
+  phone: "",
+  location: "",
+  joiningDate: "",
+  manager: "",
   photo: ""
 };
-
-function getSavedProfile() {
-  try {
-    const saved = localStorage.getItem("worksync_employee_profile");
-
-    return saved
-      ? { ...defaultProfile, ...JSON.parse(saved) }
-      : defaultProfile;
-  } catch {
-    return defaultProfile;
-  }
-}
 
 export default function Sidebar({
   activeMenu,
@@ -66,8 +55,48 @@ export default function Sidebar({
 }) {
   const navigate = useNavigate();
 
-  const [profile, setProfile] = useState(getSavedProfile);
-  const [formData, setFormData] = useState(profile);
+  // AUTH CONTEXT
+  const auth = useAuth();
+
+  // Supports common AuthContext property names
+  const loggedInEmployee =
+    auth?.user ||
+    auth?.employee ||
+    auth?.currentUser ||
+    {};
+
+  // LOGGED-IN EMPLOYEE DETAILS
+  const loggedInName =
+    loggedInEmployee.employeeName ||
+    loggedInEmployee.name ||
+    "Employee";
+
+  const userRole = (
+    loggedInEmployee.role ||
+    localStorage.getItem("userRole") ||
+    "EMPLOYEE"
+  ).toUpperCase();
+
+  const isAdmin = userRole === "ADMIN";
+
+  // PROFILE STATE
+  const [profile, setProfile] = useState(() => ({
+    ...defaultProfile,
+    name: loggedInName,
+    employeeId: loggedInEmployee.employeeId || "",
+    email: loggedInEmployee.email || "",
+    department: loggedInEmployee.department || "",
+    designation: loggedInEmployee.designation || ""
+  }));
+
+  const [formData, setFormData] = useState(() => ({
+    ...defaultProfile,
+    name: loggedInName,
+    employeeId: loggedInEmployee.employeeId || "",
+    email: loggedInEmployee.email || "",
+    department: loggedInEmployee.department || "",
+    designation: loggedInEmployee.designation || ""
+  }));
 
   const [showProfile, setShowProfile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -77,9 +106,79 @@ export default function Sidebar({
 
   const fileInputRef = useRef(null);
 
+  // LOAD SAVED PROFILE DETAILS AND SYNC LOGIN DATA
+  useEffect(() => {
+    let savedProfile = {};
+
+    try {
+      savedProfile = JSON.parse(
+        localStorage.getItem("worksync_employee_profile") || "{}"
+      );
+    } catch {
+      savedProfile = {};
+    }
+
+    const updatedProfile = {
+      ...defaultProfile,
+      ...savedProfile,
+
+      // Authentication details always take priority
+      name: loggedInName,
+      employeeId:
+        loggedInEmployee.employeeId || savedProfile.employeeId || "",
+      email:
+        loggedInEmployee.email || savedProfile.email || "",
+      department:
+        loggedInEmployee.department || savedProfile.department || "",
+      designation:
+        loggedInEmployee.designation || savedProfile.designation || ""
+    };
+
+    setProfile(updatedProfile);
+    setFormData(updatedProfile);
+  }, [
+    loggedInName,
+    loggedInEmployee.employeeId,
+    loggedInEmployee.email,
+    loggedInEmployee.department,
+    loggedInEmployee.designation
+  ]);
+
+  // VISIBLE MENU BASED ON ROLE
+  const visibleMenuItems = menuItems.filter(
+    (item) => !item.adminOnly || isAdmin
+  );
+
+  // DISPLAY NAME
+  const displayName = loggedInName;
+
+  // USER INITIALS
+  const initials = displayName
+    .trim()
+    .split(/[\s.@_]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+
   // OPEN PROFILE
   const openProfile = () => {
-    setFormData(profile);
+    const updatedProfile = {
+      ...profile,
+      name: loggedInName,
+      employeeId:
+        loggedInEmployee.employeeId || profile.employeeId,
+      email:
+        loggedInEmployee.email || profile.email,
+      department:
+        loggedInEmployee.department || profile.department,
+      designation:
+        loggedInEmployee.designation || profile.designation
+    };
+
+    setProfile(updatedProfile);
+    setFormData(updatedProfile);
     setIsEditing(false);
     setShowProfile(true);
   };
@@ -91,7 +190,7 @@ export default function Sidebar({
     setFormData(profile);
   };
 
-  // PROFILE INPUT CHANGE
+  // HANDLE INPUT CHANGES
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -134,18 +233,39 @@ export default function Sidebar({
 
   // SAVE PROFILE
   const saveProfile = () => {
-    if (!formData.name.trim() || !formData.email.trim()) {
+    if (
+      !formData.name.trim() ||
+      !formData.email.trim()
+    ) {
       window.alert("Name and email are required.");
       return;
     }
 
     try {
+      const updatedProfile = {
+        ...formData,
+
+        // Do not allow editing authenticated employee name
+        name: loggedInName,
+
+        // Keep authenticated employee information
+        employeeId:
+          loggedInEmployee.employeeId || formData.employeeId,
+        email:
+          loggedInEmployee.email || formData.email,
+        department:
+          loggedInEmployee.department || formData.department,
+        designation:
+          loggedInEmployee.designation || formData.designation
+      };
+
       localStorage.setItem(
         "worksync_employee_profile",
-        JSON.stringify(formData)
+        JSON.stringify(updatedProfile)
       );
 
-      setProfile(formData);
+      setProfile(updatedProfile);
+      setFormData(updatedProfile);
       setIsEditing(false);
 
       window.alert("Profile updated successfully!");
@@ -156,13 +276,13 @@ export default function Sidebar({
     }
   };
 
-  // CANCEL PROFILE EDITING
+  // CANCEL EDITING
   const cancelEditing = () => {
     setFormData(profile);
     setIsEditing(false);
   };
 
-  // OPEN LOGOUT CONFIRMATION
+  // LOGOUT CONFIRMATION
   const handleLogout = () => {
     setShowLogoutConfirm(true);
   };
@@ -178,33 +298,22 @@ export default function Sidebar({
 
     setIsLoggingOut(true);
 
-    // Clear authentication information
-    localStorage.removeItem("authToken");
-    sessionStorage.clear();
-
-    // Close popups
     setShowProfile(false);
     setShowLogoutConfirm(false);
 
-    // Notify parent component
+    // AUTH CONTEXT LOGOUT
+    if (typeof auth?.logout === "function") {
+      auth.logout();
+    }
+
+    // PARENT LOGOUT CALLBACK
     if (typeof onLogout === "function") {
       onLogout();
     }
 
-    // Redirect to Login page
+    // REDIRECT TO LOGIN
     navigate("/login", { replace: true });
   };
-
-  // USER INITIALS
-  const displayName = profile.name || "Employee";
-
-  const initials = displayName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
 
   // PROFILE FIELDS
   const fields = [
@@ -212,13 +321,15 @@ export default function Sidebar({
       label: "Full Name",
       name: "name",
       icon: User,
-      type: "text"
+      type: "text",
+      readOnly: true
     },
     {
       label: "Employee ID",
       name: "employeeId",
       icon: IdCard,
-      type: "text"
+      type: "text",
+      readOnly: true
     },
     {
       label: "Designation",
@@ -236,7 +347,8 @@ export default function Sidebar({
       label: "Email Address",
       name: "email",
       icon: Mail,
-      type: "email"
+      type: "email",
+      readOnly: true
     },
     {
       label: "Phone Number",
@@ -331,7 +443,7 @@ export default function Sidebar({
         <div className="sidebar-label">WORKSPACE</div>
 
         <nav className="sidebar-menu">
-          {menuItems.map((item) => {
+          {visibleMenuItems.map((item) => {
             const Icon = item.icon;
 
             return (
@@ -432,6 +544,7 @@ export default function Sidebar({
 
               {/* PROFILE HERO */}
               <div className="profile-hero">
+
                 <div className="profile-photo-wrap">
 
                   {formData.photo ? (
@@ -468,10 +581,11 @@ export default function Sidebar({
                       />
                     </>
                   )}
+
                 </div>
 
                 <div className="profile-hero-details">
-                  <h3>{formData.name || "Employee Name"}</h3>
+                  <h3>{loggedInName}</h3>
 
                   <p>
                     {formData.designation || "Designation"}
@@ -492,6 +606,7 @@ export default function Sidebar({
                     Edit Profile
                   </button>
                 )}
+
               </div>
 
               {/* PROFILE FIELDS */}
@@ -524,6 +639,7 @@ export default function Sidebar({
                           name={field.name}
                           value={formData[field.name] || ""}
                           onChange={handleChange}
+                          readOnly={field.readOnly}
                           placeholder={`Enter ${field.label.toLowerCase()}`}
                         />
                       ) : (
@@ -544,6 +660,7 @@ export default function Sidebar({
                   );
                 })}
               </div>
+
             </div>
 
             {/* FOOTER */}
@@ -582,7 +699,7 @@ export default function Sidebar({
         </div>
       )}
 
-      {/* SIGN OUT CONFIRMATION MODAL */}
+      {/* LOGOUT CONFIRMATION */}
       {showLogoutConfirm && (
         <div
           className="logout-modal-overlay"
@@ -599,12 +716,10 @@ export default function Sidebar({
             aria-labelledby="logout-title"
           >
 
-            {/* LOGOUT ICON */}
             <div className="logout-icon-wrapper">
               <LogOut size={27} />
             </div>
 
-            {/* MESSAGE */}
             <h2 id="logout-title">Sign Out?</h2>
 
             <p>
@@ -612,7 +727,6 @@ export default function Sidebar({
               WorkSync account?
             </p>
 
-            {/* ACTION BUTTONS */}
             <div className="logout-modal-actions">
 
               <button
@@ -635,10 +749,10 @@ export default function Sidebar({
               </button>
 
             </div>
+
           </section>
         </div>
       )}
-
     </>
   );
 }

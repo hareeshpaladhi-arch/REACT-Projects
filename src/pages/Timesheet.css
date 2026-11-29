@@ -579,3 +579,61 @@
     grid-column: auto;
   }
 }
+.ts-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 13px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ts-status.pending {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.ts-status.approved {
+  color: #15803d;
+  background: #dcfce7;
+}
+.ts-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ts-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border: 1px solid #cde8d8;
+  border-radius: 9px;
+  background: #ecfdf3;
+  color: #16803d;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ts-export-btn:hover {
+  background: #dcfce7;
+  border-color: #86efac;
+  transform: translateY(-1px);
+}
+
+.ts-export-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 768px) {
+  .ts-heading-actions {
+    flex-wrap: wrap;
+  }
+}

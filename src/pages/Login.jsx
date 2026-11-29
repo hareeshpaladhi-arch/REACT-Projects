@@ -1,7 +1,10 @@
 
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../AuthContext";
 import "./Login.css";
+
+const API_BASE_URL = "http://localhost:8082/api/worksync/auth";
 
 // Icons
 function MailIcon() {
@@ -40,149 +43,120 @@ function ArrowIcon() {
   );
 }
 
-// Demo employee data
-// Replace with your backend authentication API.
-const employees = [
-  {
-    id: "EMP001",
-    name: "Hareesh Paladi",
-    email: "hareesh@worksync.com",
-    password: "123456",
-    department: "IT",
-    designation: "Java Developer",
-    role: "EMPLOYEE",
-    joiningDate: "2022-06-14",
-    leaveBalance: {
-      annual: 12,
-      sick: 6,
-      casual: 6
-    }
-  },
-  {
-    id: "EMP002",
-    name: "Rahul Kumar",
-    email: "rahul@worksync.com",
-    password: "123456",
-    department: "Human Resources",
-    designation: "HR Executive",
-    role: "EMPLOYEE",
-    joiningDate: "2023-02-10",
-    leaveBalance: {
-      annual: 15,
-      sick: 6,
-      casual: 5
-    }
-  },
-  {
-    id: "EMP003",
-    name: "Priya Sharma",
-    email: "priya@worksync.com",
-    password: "123456",
-    department: "Finance",
-    designation: "Accountant",
-    role: "EMPLOYEE",
-    joiningDate: "2024-01-15",
-    leaveBalance: {
-      annual: 10,
-      sick: 6,
-      casual: 4
-    }
-  },
-  {
-    id: "ADM001",
-    name: "Admin",
-    email: "admin@worksync.com",
-    password: "123456",
-    department: "Administration",
-    designation: "Administrator",
-    role: "ADMIN",
-    joiningDate: "2022-01-01",
-    leaveBalance: {
-      annual: 0,
-      sick: 0,
-      casual: 0
-    }
-  }
-];
-
 export default function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
 
-  const [email, setEmail] = useState(
-    localStorage.getItem("rememberedEmail") || ""
-  );
-
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  const [rememberMe, setRememberMe] = useState(
-    !!localStorage.getItem("rememberedEmail")
-  );
-
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || !password) {
       setError("Please enter your email and password.");
       return;
     }
 
     setLoading(true);
 
-    const employee = employees.find(
-      (item) =>
-        item.email.toLowerCase() === email.trim().toLowerCase() &&
-        item.password === password
-    );
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/login`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            email: email.trim(),
+            password: password
+          })
+        }
+      );
 
-    if (!employee) {
+      const data = await response.json();
+
+      if (
+        !response.ok ||
+        !data.success ||
+        !data.employee
+      ) {
+        setError(
+          data.message || "Invalid email address or password."
+        );
+        return;
+      }
+
+      const employee = data.employee;
+
+      const employeeDetails = {
+        employeeId: employee.employeeId,
+        employeeName: employee.employeeName,
+        email: employee.email,
+        department: employee.department,
+        designation: employee.designation,
+        role: employee.role,
+        mustChangePassword: employee.mustChangePassword,
+
+        leaveBalance: {
+          annual: employee.annualLeave,
+          sick: employee.sickLeave,
+          casual: employee.casualLeave
+        }
+      };
+
+      // Store employee details in AuthContext.
+      // Backend HttpOnly session cookie maintains authentication.
+      login(employeeDetails);
+
+      // Redirect after successful login.
+      if (employee.mustChangePassword) {
+        navigate("/change-password", {
+          replace: true,
+          state: {
+            employee: employeeDetails
+          }
+        });
+      } else {
+        navigate("/dashboard", {
+          replace: true
+        });
+      }
+
+    } catch (err) {
+      console.error("WorkSync login error:", err);
+
+      setError(
+        "Unable to connect to the server. Please try again."
+      );
+
+    } finally {
       setLoading(false);
-      setError("Invalid email address or password.");
-      return;
     }
-
-    if (rememberMe) {
-      localStorage.setItem("rememberedEmail", email.trim());
-    } else {
-      localStorage.removeItem("rememberedEmail");
-    }
-
-    const employeeDetails = {
-      employeeId: employee.id,
-      employeeName: employee.name,
-      email: employee.email,
-      department: employee.department,
-      designation: employee.designation,
-      role: employee.role,
-      joiningDate: employee.joiningDate,
-      leaveBalance: employee.leaveBalance
-    };
-
-    localStorage.setItem(
-      "currentEmployee",
-      JSON.stringify(employeeDetails)
-    );
-
-    // Frontend demo token only
-    localStorage.setItem("authToken", "logged-in");
-
-    navigate("/dashboard", { replace: true });
   };
 
   const handleForgotPassword = (e) => {
     e.preventDefault();
-    alert("Please contact your administrator to reset your password.");
+
+    alert(
+      "Please contact your administrator to reset your password."
+    );
   };
 
   return (
     <main className="login-page">
 
-      {/* LEFT BRAND PANEL */}
+      {/* BRAND PANEL */}
+
       <section className="brand-panel">
+
         <div className="brand-content">
 
           <div className="brand-name">
@@ -205,6 +179,7 @@ export default function Login() {
           </p>
 
           <div className="quote-card">
+
             <p>
               "Your work. Your time. Your workplace.
               Everything in sync."
@@ -213,42 +188,60 @@ export default function Login() {
             <p className="quote-caption">
               WorkSync Employee Portal
             </p>
+
           </div>
 
           <div className="brand-features">
+
             <div>
               <span>✓</span> Leave Management
             </div>
+
             <div>
               <span>✓</span> Smart Timesheets
             </div>
+
             <div>
               <span>✓</span> Employee Self Service
             </div>
+
           </div>
 
         </div>
+
       </section>
 
-      {/* RIGHT LOGIN PANEL */}
+      {/* LOGIN PANEL */}
+
       <section className="login-panel">
+
         <div className="login-card">
 
           <div className="login-heading">
+
             <h2>Welcome back!</h2>
 
             <p className="login-subtitle">
               Sign in to your WorkSync employee account.
             </p>
+
           </div>
 
-          <form onSubmit={handleLogin} className="login-form">
+          <form
+            onSubmit={handleLogin}
+            className="login-form"
+          >
 
             {/* EMAIL */}
+
             <div className="form-field">
-              <label htmlFor="email">Email Address</label>
+
+              <label htmlFor="email">
+                Email Address
+              </label>
 
               <div className="input-wrap">
+
                 <MailIcon />
 
                 <input
@@ -263,14 +256,21 @@ export default function Login() {
                   autoComplete="username"
                   required
                 />
+
               </div>
+
             </div>
 
             {/* PASSWORD */}
+
             <div className="form-field">
-              <label htmlFor="password">Password</label>
+
+              <label htmlFor="password">
+                Password
+              </label>
 
               <div className="input-wrap">
+
                 <LockIcon />
 
                 <input
@@ -289,33 +289,49 @@ export default function Login() {
                 <button
                   type="button"
                   className="password-toggle"
-                  onClick={() => setShowPassword(!showPassword)}
+                  onClick={() =>
+                    setShowPassword((previous) => !previous)
+                  }
                   aria-label={
-                    showPassword ? "Hide password" : "Show password"
+                    showPassword
+                      ? "Hide password"
+                      : "Show password"
                   }
                 >
                   <EyeIcon closed={showPassword} />
                 </button>
+
               </div>
+
             </div>
 
             {/* ERROR */}
+
             {error && (
-              <p className="login-error" role="alert">
+              <p
+                className="login-error"
+                role="alert"
+              >
                 {error}
               </p>
             )}
 
             {/* OPTIONS */}
+
             <div className="form-options">
 
               <label className="remember-label">
+
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) =>
+                    setRememberMe(e.target.checked)
+                  }
                 />
+
                 Remember me
+
               </label>
 
               <a
@@ -327,25 +343,40 @@ export default function Login() {
 
             </div>
 
-            {/* LOGIN BUTTON */}
+            {/* SUBMIT */}
+
             <button
               type="submit"
               className="submit-button"
               disabled={loading}
             >
-              {loading ? "Signing in..." : "Sign In"}
+
+              {loading
+                ? "Signing in..."
+                : "Sign In"}
+
               {!loading && <ArrowIcon />}
+
             </button>
 
           </form>
 
         </div>
+
       </section>
 
-      {/* FULL WIDTH FOOTER */}
+      {/* FOOTER */}
+
       <footer className="login-footer">
-        <p>© 2026 WorkSync. All rights reserved.</p>
-        <p>Designed for a smarter workplace.</p>
+
+        <p>
+          © 2026 WorkSync. All rights reserved.
+        </p>
+
+        <p>
+          Designed for a smarter workplace.
+        </p>
+
       </footer>
 
     </main>

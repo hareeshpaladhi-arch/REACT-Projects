@@ -1001,3 +1001,9 @@
     grid-template-columns: 1fr;
   }
 }
+.leave-card-pending {
+  margin-top: 9px;
+  font-size: 11px;
+  color: #8A94A6;
+  font-weight: 500;
+}
