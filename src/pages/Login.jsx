@@ -75,6 +75,13 @@ export default function Login() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password })
       });
+
+      if (!response.headers.get("content-type")?.includes("application/json")) {
+        throw new Error(
+          `Login API returned HTTP ${response.status} without JSON. Check the Vercel function logs.`
+        );
+      }
+
       const result = await response.json();
 
       if (!response.ok) {
