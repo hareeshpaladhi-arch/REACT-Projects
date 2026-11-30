@@ -1,53 +1,63 @@
 
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Plus, CalendarDays, Clock3, CheckCircle2, XCircle,
+  Plus, CalendarDays, XCircle,
   Pencil, Search, X, Upload, FileText, Palmtree,
   HeartPulse, Briefcase, Save, Paperclip, AlertCircle
 } from "lucide-react";
+import { API_BASE_URL, apiUrl } from "../utils/api.js";
 import "./ApplyLeave.css";
 
-const initialLeaves = [
-  {
-    id: 1,
-    type: "Casual Leave",
-    from: "2026-12-04",
-    to: "2026-12-04",
-    days: 1,
-    reason: "Personal work",
-    status: "Pending",
-    attachment: null
-  },
-  {
-    id: 2,
-    type: "Sick Leave",
-    from: "2026-11-18",
-    to: "2026-11-19",
-    days: 2,
-    reason: "Not feeling well",
-    status: "Approved",
-    attachment: null
-  },
-  {
-    id: 3,
-    type: "Earned Leave",
-    from: "2026-10-12",
-    to: "2026-10-14",
-    days: 3,
-    reason: "Family function",
-    status: "Rejected",
-    attachment: null
+async function leaveRequest(path, { method = "GET", body, signal } = {}) {
+  const token = localStorage.getItem("authToken");
+  if (!token) {
+    throw new Error("Please sign in again to access your leave requests.");
   }
+
+  const response = await fetch(apiUrl(`/leaves${path}`), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal
+  });
+
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(
+      `Leave API returned a non-JSON response from ${API_BASE_URL}. ` +
+      "Check that the backend is running and VITE_API_URL points to it."
+    );
+  }
+
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.message || "Leave request failed.");
+  }
+
+  return result;
+}
+
+const balanceCardTemplates = [
+  { name: "Casual Leave", color: "purple", icon: Palmtree },
+  { name: "Sick Leave", color: "blue", icon: HeartPulse },
+  { name: "Earned Leave", color: "orange", icon: Briefcase }
 ];
 
-// "used" represents previously consumed leave outside the sample
-// applications shown in the table.
-const leaveBalances = [
-  { name: "Casual Leave", total: 12, used: 4, color: "purple", icon: Palmtree },
-  { name: "Sick Leave", total: 10, used: 2, color: "blue", icon: HeartPulse },
-  { name: "Earned Leave", total: 15, used: 5, color: "orange", icon: Briefcase },
-  { name: "Comp Off", total: 5, used: 1, color: "green", icon: Clock3 }
-];
+function addBalancePresentation(balances) {
+  return balances.map(balance => {
+    const template = balanceCardTemplates.find(
+      item => item.name === balance.name
+    );
+
+    if (!template) {
+      throw new Error(`Unsupported leave balance type: ${balance.name}`);
+    }
+
+    return { ...balance, ...template };
+  });
+}
 
 const emptyForm = {
   type: "Casual Leave",
@@ -84,7 +94,8 @@ function formatDate(date) {
 }
 
 export default function ApplyLeave() {
-  const [leaves, setLeaves] = useState(initialLeaves);
+  const [leaves, setLeaves] = useState([]);
+  const [balances, setBalances] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -92,30 +103,44 @@ export default function ApplyLeave() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    leaveRequest("/", { signal: controller.signal })
+      .then(result => {
+        setLeaves(result.leaves);
+        setBalances(addBalancePresentation(result.balances));
+      })
+      .catch(loadError => {
+        if (loadError.name !== "AbortError") {
+          setPageError(loadError.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   const leaveDays = calculateLeaveDays(form.from, form.to);
 
   const balanceCards = useMemo(() => {
-    return leaveBalances.map(item => {
-      const approvedDays = leaves
-        .filter(
-          leave =>
-            leave.type === item.name &&
-            leave.status === "Approved"
-        )
-        .reduce((sum, leave) => sum + leave.days, 0);
-
-      const used = item.used + approvedDays;
-      const remaining = Math.max(0, item.total - used);
-
+    return balances.map(item => {
       return {
         ...item,
-        used,
-        remaining,
-        percentage: Math.min(100, (used / item.total) * 100)
+        percentage: item.total > 0
+          ? Math.min(100, (item.used / item.total) * 100)
+          : 0
       };
     });
-  }, [leaves]);
+  }, [balances]);
 
   const filteredLeaves = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -146,6 +171,7 @@ export default function ApplyLeave() {
     setEditingId(null);
     setForm({ ...emptyForm });
     setError("");
+    setPageError("");
     setShowModal(true);
   };
 
@@ -161,6 +187,7 @@ export default function ApplyLeave() {
       attachment: leave.attachment || null
     });
     setError("");
+    setPageError("");
     setShowModal(true);
   };
 
@@ -179,7 +206,7 @@ export default function ApplyLeave() {
     setError("");
   };
 
-  const handleSubmit = event => {
+  const handleSubmit = async event => {
     event.preventDefault();
 
     if (!form.from || !form.to || !form.reason.trim()) {
@@ -201,16 +228,16 @@ export default function ApplyLeave() {
       item => item.name === form.type
     );
 
-    const alreadyUsed = leaves
+    const pendingDays = leaves
       .filter(item =>
         item.type === form.type &&
-        item.status === "Approved" &&
+        item.status === "Pending" &&
         item.id !== editingId
       )
       .reduce((sum, item) => sum + item.days, 0);
 
     const available = balance
-      ? balance.total - balance.used + alreadyUsed
+      ? balance.remaining - pendingDays
       : 0;
 
     if (leaveDays > Math.max(0, available)) {
@@ -242,42 +269,75 @@ export default function ApplyLeave() {
       return;
     }
 
-    const record = {
-      ...form,
-      id: editingId || Date.now(),
-      days: leaveDays,
-      reason: form.reason.trim(),
-      status: "Pending"
-    };
+    setSaving(true);
+    setError("");
 
-    if (editingId) {
-      setLeaves(previous =>
-        previous.map(item =>
-          item.id === editingId ? record : item
-        )
+    try {
+      const attachment = typeof form.attachment === "string"
+        ? form.attachment
+        : form.attachment?.name || null;
+      const savedLeave = await leaveRequest(
+        editingId ? `/${encodeURIComponent(editingId)}` : "",
+        {
+          method: editingId ? "PUT" : "POST",
+          body: {
+            type: form.type,
+            from: form.from,
+            to: form.to,
+            reason: form.reason.trim(),
+            attachment
+          }
+        }
       );
-    } else {
-      setLeaves(previous => [record, ...previous]);
+
+      if (editingId) {
+        setLeaves(previous =>
+          previous.map(item => item.id === editingId ? savedLeave : item)
+        );
+      } else {
+        setLeaves(previous => [savedLeave, ...previous]);
+      }
+
+      closeModal();
+      setPageError("");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSaving(false);
     }
-
-    closeModal();
   };
 
-  const handleCancel = () => {
-    setLeaves(previous =>
-      previous.map(item =>
-        item.id === cancelId
-          ? { ...item, status: "Cancelled" }
-          : item
-      )
-    );
-    setCancelId(null);
+  const handleCancel = async () => {
+    try {
+      const updatedLeave = await leaveRequest(
+        `/${encodeURIComponent(cancelId)}/cancel`,
+        { method: "PATCH" }
+      );
+      setLeaves(previous =>
+        previous.map(item => item.id === cancelId ? updatedLeave : item)
+      );
+      setCancelId(null);
+      setPageError("");
+    } catch (cancelError) {
+      setPageError(cancelError.message);
+      setCancelId(null);
+    }
   };
 
-  const handleDelete = id => {
-    setLeaves(previous =>
-      previous.filter(item => item.id !== id)
-    );
+  const handleDelete = async id => {
+    try {
+      await leaveRequest(`/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setLeaves(previous => previous.filter(item => item.id !== id));
+      setPageError("");
+      try {
+        const refreshed = await leaveRequest("");
+        setBalances(addBalancePresentation(refreshed.balances));
+      } catch (refreshError) {
+        setPageError(refreshError.message);
+      }
+    } catch (deleteError) {
+      setPageError(deleteError.message);
+    }
   };
 
   const selectedAttachmentName = attachment => {
@@ -309,6 +369,11 @@ export default function ApplyLeave() {
           Apply for Leave
         </button>
       </header>
+
+      {loading && <p className="leave-page-status">Loading leave data...</p>}
+      {pageError && (
+        <p className="leave-page-error" role="alert">{pageError}</p>
+      )}
 
       {/* Single row of leave balance cards */}
       <section className="leave-balance-grid">
@@ -414,7 +479,12 @@ export default function ApplyLeave() {
             </thead>
 
             <tbody>
-              {filteredLeaves.map(item => (
+              {loading && (
+                <tr>
+                  <td colSpan="8" className="leave-empty">Loading leave requests...</td>
+                </tr>
+              )}
+              {!loading && filteredLeaves.map(item => (
                 <tr key={item.id}>
                   <td>
                     <strong className="leave-type-text">
@@ -492,7 +562,7 @@ export default function ApplyLeave() {
                 </tr>
               ))}
 
-              {filteredLeaves.length === 0 && (
+              {!loading && !pageError && filteredLeaves.length === 0 && (
                 <tr>
                   <td colSpan="8" className="leave-empty">
                     <FileText size={25} />
@@ -552,7 +622,7 @@ export default function ApplyLeave() {
                     }
                     required
                   >
-                    {leaveBalances.map(item => (
+                    {balanceCards.map(item => (
                       <option key={item.name} value={item.name}>
                         {item.name}
                       </option>
@@ -619,7 +689,8 @@ export default function ApplyLeave() {
                   </label>
 
                   <small>
-                    Accepted formats: PDF, JPG, PNG
+                    Accepted formats: PDF, JPG, PNG. The current database
+                    stores the filename only, not the file itself.
                   </small>
                 </div>
               </div>
@@ -658,11 +729,14 @@ export default function ApplyLeave() {
                 <button
                   type="submit"
                   className="leave-primary-btn"
+                  disabled={saving}
                 >
                   <Save size={16} />
-                  {editingId
-                    ? "Update Request"
-                    : "Submit Application"}
+                  {saving
+                    ? "Saving..."
+                    : editingId
+                      ? "Update Request"
+                      : "Submit Application"}
                 </button>
               </div>
             </form>

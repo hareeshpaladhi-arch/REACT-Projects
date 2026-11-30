@@ -371,6 +371,31 @@
   background: #4d4dbb;
 }
 
+.profile-edit-btn:disabled,
+.profile-save-btn:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.profile-status,
+.profile-error {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.profile-status {
+  color: #687086;
+  background: #f3f4f8;
+}
+
+.profile-error {
+  color: #a63d48;
+  background: #fff0f1;
+  border: 1px solid #f3c9ce;
+}
+
 /* Details */
 .profile-section-heading {
   display: flex;

@@ -1,5 +1,5 @@
 
-import React from "react";
+import { useEffect, useState } from "react";
 import ReactECharts from "echarts-for-react";
 
 import {
@@ -7,112 +7,84 @@ import {
   CalendarDays,
   CheckCircle2,
   Timer,
-  TrendingUp,
-  ArrowUpRight,
   BriefcaseBusiness,
   ChevronDown,
   CalendarCheck,
+  XCircle,
 } from "lucide-react";
 
+import { API_BASE_URL, apiUrl } from "../utils/api.js";
 import "./Dashboard.css";
 
-const summaryCards = [
+const summaryCardTemplates = [
   {
     title: "Total Working Hours",
-    value: "38.5",
     unit: "hrs",
-    description: "Compared to 35.5 hrs last week",
     icon: Clock3,
     color: "purple",
-    change: "+8.5%",
   },
   {
     title: "Average Daily Hours",
-    value: "7.7",
     unit: "hrs",
-    description: "Across 5 working days",
     icon: Timer,
     color: "blue",
-    change: "+4.2%",
   },
   {
     title: "Available Leave",
-    value: "32",
     unit: "days",
-    description: "Your remaining leave balance",
     icon: CalendarDays,
     color: "orange",
-    change: "Available",
   },
   {
     title: "Approved Leaves",
-    value: "5",
     unit: "days",
-    description: "Leave days used this year",
     icon: CheckCircle2,
     color: "green",
-    change: "This year",
   },
 ];
 
-const weeklyHours = [
-  { day: "Mon", hours: 8 },
-  { day: "Tue", hours: 7.5 },
-  { day: "Wed", hours: 8 },
-  { day: "Thu", hours: 7 },
-  { day: "Fri", hours: 8 },
-  { day: "Sat", hours: 0 },
-  { day: "Sun", hours: 0 },
-];
+const leaveCategoryStyles = {
+  "Annual Leave": { color: "#21B995", className: "earned" },
+  "Sick Leave": { color: "#F2A65A", className: "sick" },
+  "Casual Leave": { color: "#7568EA", className: "casual" },
+};
 
-const leaveCategories = [
+const appliedLeaveCardTemplates = [
   {
-    name: "Casual Leave",
-    used: 3,
-    total: 12,
-    color: "#7568EA",
-    className: "casual",
+    key: "total",
+    title: "Applied Leaves",
+    icon: CalendarDays,
+    color: "purple",
   },
   {
-    name: "Sick Leave",
-    used: 1,
-    total: 8,
-    color: "#F2A65A",
-    className: "sick",
+    key: "pending",
+    title: "Pending",
+    icon: Clock3,
+    color: "orange",
   },
   {
-    name: "Earned Leave",
-    used: 1,
-    total: 12,
-    color: "#21B995",
-    className: "earned",
+    key: "approved",
+    title: "Approved",
+    icon: CheckCircle2,
+    color: "green",
   },
   {
-    name: "Comp Off",
-    used: 0,
-    total: 8,
-    color: "#E77DA9",
-    className: "comp",
+    key: "rejected",
+    title: "Rejected",
+    icon: XCircle,
+    color: "red",
   },
 ];
 
-const leaveTotal = leaveCategories.reduce(
-  (sum, item) => sum + item.total,
-  0
-);
+const appliedLeaveStatusColors = {
+  Pending: "#F2A65A",
+  Approved: "#21B995",
+  Rejected: "#E76F76",
+  Cancelled: "#9AA1B2",
+  Other: "#7568EA",
+};
 
-const leaveUsed = leaveCategories.reduce(
-  (sum, item) => sum + item.used,
-  0
-);
-
-const leaveAvailable = leaveTotal - leaveUsed;
-
-const balancePercentage = Math.round(
-  (leaveAvailable / leaveTotal) * 100
-);
-
-const timesheetOption = {
+const createTimesheetOption = weeklyHours => ({
   tooltip: {
     trigger: "axis",
     backgroundColor: "#20243A",
@@ -149,7 +121,10 @@ const timesheetOption = {
   yAxis: {
     type: "value",
     min: 0,
-    max: 10,
+    max: Math.max(
+      10,
+      Math.ceil(Math.max(...weeklyHours.map(item => item.hours), 0) / 2) * 2
+    ),
     interval: 2,
     axisTick: { show: false },
     axisLine: { show: false },
@@ -189,9 +164,9 @@ const timesheetOption = {
       },
     },
   ],
-};
+});
 
-const leaveBalanceOption = {
+const createLeaveBalanceOption = (leaveAvailable, leaveUsed) => ({
   tooltip: {
     show: true,
     trigger: "item",
@@ -227,9 +202,167 @@ const leaveBalanceOption = {
       ],
     },
   ],
-};
+});
+
+const createAppliedLeavesOption = byStatus => ({
+  tooltip: {
+    trigger: "item",
+    formatter: "{b}: {c} request(s)",
+  },
+  legend: {
+    orient: "vertical",
+    right: 6,
+    top: "middle",
+    itemGap: 10,
+    textStyle: { color: "#7F879A", fontSize: 10 },
+  },
+  series: [
+    {
+      type: "pie",
+      radius: ["48%", "74%"],
+      center: ["34%", "50%"],
+      label: { show: false },
+      itemStyle: {
+        borderColor: "#fff",
+        borderWidth: 3,
+        borderRadius: 6,
+      },
+      data: byStatus.map(item => ({
+        ...item,
+        itemStyle: { color: appliedLeaveStatusColors[item.name] || "#7568EA" },
+      })),
+    },
+  ],
+});
 
 export default function Dashboard() {
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDashboard() {
+      try {
+        const token = localStorage.getItem("authToken");
+        if (!token) {
+          throw new Error("Please sign in again to load your dashboard.");
+        }
+
+        const response = await fetch(apiUrl("/dashboard"), {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (!response.headers.get("content-type")?.includes("application/json")) {
+          throw new Error(
+            `Dashboard API returned a non-JSON response from ${API_BASE_URL}. ` +
+            "Check that the backend is running and VITE_API_URL points to it."
+          );
+        }
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.message || "Unable to load dashboard data.");
+        }
+
+        setDashboardData(result);
+      } catch (loadError) {
+        if (loadError.name !== "AbortError") {
+          setError(
+            loadError instanceof TypeError
+              ? "Unable to connect to the server. Check that the backend is running."
+              : loadError instanceof Error
+                ? loadError.message
+                : "Unable to load dashboard data."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadDashboard();
+    return () => controller.abort();
+  }, []);
+
+  const timesheet = dashboardData?.timesheet || {
+    weeklyHours: 0,
+    averageDailyHours: 0,
+    days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(day => ({
+      day,
+      hours: 0,
+    })),
+  };
+  const leave = dashboardData?.leave || {
+    totalAllocated: 0,
+    used: 0,
+    available: 0,
+    categories: [],
+  };
+  const applications = leave.applications || {
+    total: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    byStatus: [],
+  };
+  const weeklyHours = timesheet.days;
+  const totalHours = Number(timesheet.weeklyHours) || 0;
+  const averageDailyHours = Number(timesheet.averageDailyHours) || 0;
+  const leaveTotal = Number(leave.totalAllocated) || 0;
+  const leaveUsed = Number(leave.used) || 0;
+  const leaveAvailable = Number(leave.available) || 0;
+  const leaveCategories = leave.categories.map(category => ({
+    ...category,
+    ...(leaveCategoryStyles[category.name] || {
+      color: "#7568EA",
+      className: "casual",
+    }),
+  }));
+  const balancePercentage = leaveTotal
+    ? Math.round((leaveAvailable / leaveTotal) * 100)
+    : 0;
+  const weeklyTarget = 40;
+  const weeklyTargetPercentage = Math.min(
+    100,
+    (totalHours / weeklyTarget) * 100
+  );
+  const summaryCards = summaryCardTemplates.map((card, index) => {
+    const values = [
+      totalHours.toFixed(1),
+      averageDailyHours.toFixed(1),
+      leaveAvailable,
+      leaveUsed,
+    ];
+    const descriptions = [
+      "Logged from timesheets this week",
+      "Across logged work days this week",
+      "Your remaining leave balance",
+      "Approved leave used this year",
+    ];
+    const changes = ["This week", "Per day", "Available", "This year"];
+
+    return {
+      ...card,
+      value: values[index],
+      description: descriptions[index],
+      change: changes[index],
+    };
+  });
+  const timesheetOption = createTimesheetOption(weeklyHours);
+  const leaveBalanceOption = createLeaveBalanceOption(
+    leaveAvailable,
+    leaveUsed
+  );
+  const appliedLeaveCards = appliedLeaveCardTemplates.map(card => ({
+    ...card,
+    value: applications[card.key] || 0,
+  }));
+  const appliedLeavesOption = createAppliedLeavesOption(applications.byStatus);
+
   const currentDate = new Date().toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "long",
@@ -261,6 +394,13 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {loading && (
+        <p className="dashboard-status">Loading dashboard data...</p>
+      )}
+      {error && (
+        <p className="dashboard-error" role="alert">{error}</p>
+      )}
+
       {/* SUMMARY CARDS */}
 
       <div className="summary-grid">
@@ -276,9 +416,6 @@ export default function Dashboard() {
                 </div>
 
                 <span className={`summary-change ${card.color}`}>
-                  {card.color !== "orange" && (
-                    <TrendingUp size={12} />
-                  )}
                   {card.change}
                 </span>
               </div>
@@ -346,21 +483,19 @@ export default function Dashboard() {
               </div>
 
               <div className="highlight-value">
-                38.5 <span>hrs</span>
-
-                <span className="highlight-growth">
-                  <ArrowUpRight size={13} />
-                  8.5%
-                </span>
+                {totalHours.toFixed(1)} <span>hrs</span>
               </div>
             </div>
 
             <div className="highlight-side">
               <span>Weekly target</span>
-              <strong>40 hrs</strong>
+              <strong>{weeklyTarget} hrs</strong>
 
               <div className="progress-track">
-                <div className="progress-fill purple-fill" />
+                <div
+                  className="progress-fill purple-fill"
+                  style={{ width: `${weeklyTargetPercentage}%` }}
+                />
               </div>
             </div>
           </div>
@@ -398,7 +533,7 @@ export default function Dashboard() {
             </div>
 
             <button className="chart-filter">
-              2026
+              {new Date().getFullYear()}
               <ChevronDown size={14} />
             </button>
           </div>
@@ -530,6 +665,50 @@ export default function Dashboard() {
 
       </div>
 
+      <section className="applied-leaves-panel">
+        <div className="applied-leaves-heading">
+          <div>
+            <h2>Applied Leave Requests</h2>
+            <p>Request counts from your employee leave records.</p>
+          </div>
+          <span>All requests</span>
+        </div>
+
+        <div className="applied-leaves-content">
+          <div className="applied-leave-cards">
+            {appliedLeaveCards.map(card => {
+              const Icon = card.icon;
+
+              return (
+                <div className="applied-leave-card" key={card.key}>
+                  <div className={`applied-leave-icon ${card.color}`}>
+                    <Icon size={16} />
+                  </div>
+                  <div>
+                    <strong>{card.value}</strong>
+                    <span>{card.title}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="applied-leaves-chart">
+            <h3>Requests by status</h3>
+            {applications.total > 0 ? (
+              <ReactECharts
+                option={appliedLeavesOption}
+                notMerge={true}
+                lazyUpdate={true}
+                style={{ width: "100%", height: "170px" }}
+              />
+            ) : (
+              <p className="applied-leaves-empty">No leave applications yet.</p>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* BOTTOM INFORMATION */}
 
       <div className="dashboard-bottom">
@@ -543,7 +722,8 @@ export default function Dashboard() {
             <strong>Weekly work summary</strong>
 
             <p>
-              You've completed 96% of your weekly working hour target.
+              You&apos;ve completed {Math.round(weeklyTargetPercentage)}% of
+              your weekly working hour target.
             </p>
           </div>
         </div>

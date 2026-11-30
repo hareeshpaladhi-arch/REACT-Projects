@@ -1,87 +1,73 @@
 
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Plus, Search, Pencil, Trash2, Clock3, CalendarDays,
-  CheckCircle2, Timer, X, Briefcase, Save
+  CheckCircle2, Timer, X, Save, Download, FileSpreadsheet
 } from "lucide-react";
+import {
+  createExcelFile,
+  createExportFilename,
+  exportColumns,
+  getTimesheetExportRows
+} from "../utils/timesheetExport.js";
+import { API_BASE_URL, apiUrl } from "../utils/api.js";
 import "./Timesheet.css";
 
-const initialEntries = [
-  {
-    id: 1,
-    date: "2026-11-26",
-    project: "MDMPrimeX",
-    task: "Dashboard UI Development",
-    description: "Designed dashboard and timesheet components",
-    startTime: "09:00",
-    endTime: "18:00",
-    breakTime: 60,
-    hours: 8,
-    status: "Approved"
-  },
-  {
-    id: 2,
-    date: "2026-11-25",
-    project: "Maaden",
-    task: "OpenDocs Integration",
-    description: "Worked on loader and API integration",
-    startTime: "09:30",
-    endTime: "18:00",
-    breakTime: 60,
-    hours: 7.5,
-    status: "Submitted"
-  },
-  {
-    id: 3,
-    date: "2026-11-24",
-    project: "PIH",
-    task: "Scheduler API Changes",
-    description: "Modified scheduler API calls and validations",
-    startTime: "09:00",
-    endTime: "17:30",
-    breakTime: 60,
-    hours: 7.5,
-    status: "Draft"
-  },
-  {
-    id: 4,
-    date: "2026-11-23",
-    project: "JSW",
-    task: "API Integration",
-    description: "Tested account holder API response scenarios",
-    startTime: "09:00",
-    endTime: "18:00",
-    breakTime: 60,
-    hours: 8,
-    status: "Approved"
-  },
-  {
-    id: 5,
-    date: "2026-11-20",
-    project: "MDRM",
-    task: "Data Validation",
-    description: "Completed data validation and testing",
-    startTime: "10:00",
-    endTime: "18:00",
-    breakTime: 60,
-    hours: 7,
-    status: "Submitted"
+async function timesheetRequest(path, { method = "GET", body, signal } = {}) {
+  const token = localStorage.getItem("authToken");
+  if (!token) {
+    throw new Error("Please sign in again to access your timesheets.");
   }
-];
+
+  const response = await fetch(apiUrl(`/timesheets${path}`), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal
+  });
+
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(
+      `Timesheet API returned a non-JSON response from ${API_BASE_URL}. ` +
+      "Check that the backend is running and VITE_API_URL points to it."
+    );
+  }
+
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.message || "Timesheet request failed.");
+  }
+
+  return result;
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 const emptyForm = {
-  date: "2026-11-26",
+  date: "",
   project: "",
   task: "",
   description: "",
   startTime: "09:00",
   endTime: "18:00",
   breakTime: 60,
-  status: "Draft"
+  status: "Pending"
 };
 
 export default function Timesheet() {
-  const [entries, setEntries] = useState(initialEntries);
+  const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [showModal, setShowModal] = useState(false);
@@ -89,6 +75,28 @@ export default function Timesheet() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [deleteId, setDeleteId] = useState(null);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    timesheetRequest("", { signal: controller.signal })
+      .then(setEntries)
+      .catch(loadError => {
+        if (loadError.name !== "AbortError") {
+          setPageError(loadError.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   const calculateHours = (start, end, breakTime) => {
     if (!start || !end) return 0;
@@ -109,6 +117,10 @@ export default function Timesheet() {
   const approvedHours = entries
     .filter(item => item.status === "Approved")
     .reduce((sum, item) => sum + Number(item.hours), 0);
+
+  const pendingCount = entries.filter(
+    item => item.status === "Pending" || item.status === "Submitted"
+  ).length;
 
   const filteredEntries = useMemo(() => {
     return entries.filter(item => {
@@ -131,6 +143,7 @@ export default function Timesheet() {
       date: new Date().toISOString().slice(0, 10)
     });
     setError("");
+    setPageError("");
     setShowModal(true);
   };
 
@@ -147,6 +160,7 @@ export default function Timesheet() {
       status: item.status
     });
     setError("");
+    setPageError("");
     setShowModal(true);
   };
 
@@ -154,7 +168,7 @@ export default function Timesheet() {
     setForm(previous => ({ ...previous, [field]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!form.date || !form.project || !form.task ||
@@ -174,30 +188,57 @@ export default function Timesheet() {
       return;
     }
 
-    const record = {
-      ...form,
-      id: editingId || Date.now(),
-      breakTime: Number(form.breakTime),
-      hours: Number(hours.toFixed(2))
-    };
-
-    if (editingId) {
-      setEntries(previous =>
-        previous.map(item => item.id === editingId ? record : item)
-      );
-    } else {
-      setEntries(previous => [record, ...previous]);
-    }
-
-    setShowModal(false);
-    setEditingId(null);
-    setForm(emptyForm);
     setError("");
+    setSaving(true);
+
+    try {
+      const savedEntry = await timesheetRequest(
+        editingId ? `/${encodeURIComponent(editingId)}` : "",
+        {
+          method: editingId ? "PUT" : "POST",
+          body: {
+            date: form.date,
+            project: form.project,
+            task: form.task,
+            description: form.description,
+            startTime: form.startTime,
+            endTime: form.endTime,
+            breakTime: Number(form.breakTime)
+          }
+        }
+      );
+
+      if (editingId) {
+        setEntries(previous =>
+          previous.map(item => item.id === editingId ? savedEntry : item)
+        );
+      } else {
+        setEntries(previous => [savedEntry, ...previous]);
+      }
+
+      setShowModal(false);
+      setEditingId(null);
+      setForm(emptyForm);
+      setPageError("");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDelete = () => {
-    setEntries(previous => previous.filter(item => item.id !== deleteId));
-    setDeleteId(null);
+  const handleDelete = async () => {
+    try {
+      await timesheetRequest(`/${encodeURIComponent(deleteId)}`, {
+        method: "DELETE"
+      });
+      setEntries(previous => previous.filter(item => item.id !== deleteId));
+      setPageError("");
+      setDeleteId(null);
+    } catch (deleteError) {
+      setPageError(deleteError.message);
+      setDeleteId(null);
+    }
   };
 
   const formatDate = (date) => {
@@ -209,6 +250,53 @@ export default function Timesheet() {
   };
 
   const formatHours = (hours) => `${Number(hours).toFixed(1)}h`;
+  const exportRows = getTimesheetExportRows(entries);
+  const projectOptions = [...new Set([
+    ...entries.map(item => item.project).filter(Boolean),
+    "MDMPrimeX",
+    "Maaden",
+    "PIH",
+    "JSW",
+    "MDRM",
+    "Integral",
+    "Other"
+  ])];
+
+  const exportCsv = () => {
+    const header = exportColumns.map(([label]) => label);
+    const rows = exportRows.map(row =>
+      exportColumns.map(([label]) => row[label])
+    );
+    const csv = [header, ...rows]
+      .map(row => row.map(value => {
+        const text = String(value ?? "");
+        return `"${text.replace(/"/g, '""')}"`;
+      }).join(","))
+      .join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], {
+      type: "text/csv;charset=utf-8"
+    });
+    downloadBlob(blob, createExportFilename("csv"));
+  };
+
+  const exportExcel = () => {
+    setPageError("");
+
+    try {
+      downloadBlob(
+        new Blob([createExcelFile(exportRows)], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }),
+        createExportFilename("xlsx")
+      );
+    } catch (exportError) {
+      setPageError(
+        exportError instanceof Error
+          ? exportError.message
+          : "Unable to export timesheets to Excel."
+      );
+    }
+  };
 
   return (
     <div className="timesheet-page">
@@ -220,10 +308,28 @@ export default function Timesheet() {
           <p>Track your working hours, projects and daily activities.</p>
         </div>
 
-        <button className="ts-primary-btn" onClick={openAdd}>
-          <Plus size={17} /> Add Timesheet
-        </button>
+        <div className="ts-header-actions">
+          <button
+            className="ts-export-btn"
+            onClick={exportCsv}
+            disabled={loading || entries.length === 0}
+          >
+            <Download size={16} /> Export CSV
+          </button>
+          <button
+            className="ts-export-btn"
+            onClick={exportExcel}
+            disabled={loading || entries.length === 0}
+          >
+            <FileSpreadsheet size={16} /> Export Excel
+          </button>
+          <button className="ts-primary-btn" onClick={openAdd}>
+            <Plus size={17} /> Add Timesheet
+          </button>
+        </div>
       </div>
+
+      {pageError && <p className="ts-error" role="alert">{pageError}</p>}
 
       {/* Summary cards */}
       <div className="ts-summary-grid">
@@ -254,7 +360,7 @@ export default function Timesheet() {
         <div className="ts-summary-card">
           <div className="ts-summary-icon green"><CheckCircle2 /></div>
           <div>
-            <h3>{entries.filter(e => e.status === "Submitted").length}</h3>
+            <h3>{pendingCount}</h3>
             <p>Pending Approval</p>
           </div>
         </div>
@@ -286,9 +392,11 @@ export default function Timesheet() {
             onChange={e => setStatusFilter(e.target.value)}
           >
             <option value="All">All Status</option>
+            <option value="Pending">Pending</option>
             <option value="Draft">Draft</option>
             <option value="Submitted">Submitted</option>
             <option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option>
           </select>
         </div>
 
@@ -307,7 +415,12 @@ export default function Timesheet() {
             </thead>
 
             <tbody>
-              {filteredEntries.map(item => (
+              {loading && (
+                <tr>
+                  <td colSpan="7" className="ts-empty">Loading timesheets...</td>
+                </tr>
+              )}
+              {!loading && filteredEntries.map(item => (
                 <tr key={item.id}>
                   <td>
                     <div className="ts-date-cell">
@@ -361,7 +474,7 @@ export default function Timesheet() {
                 </tr>
               ))}
 
-              {filteredEntries.length === 0 && (
+              {!loading && !pageError && filteredEntries.length === 0 && (
                 <tr>
                   <td colSpan="7" className="ts-empty">
                     No timesheet records found.
@@ -413,13 +526,9 @@ export default function Timesheet() {
                     required
                   >
                     <option value="">Select Project</option>
-                    <option value="MDMPrimeX">MDMPrimeX</option>
-                    <option value="Maaden">Maaden</option>
-                    <option value="PIH">PIH</option>
-                    <option value="JSW">JSW</option>
-                    <option value="MDRM">MDRM</option>
-                    <option value="Integral">Integral</option>
-                    <option value="Other">Other</option>
+                    {projectOptions.map(project => (
+                      <option key={project} value={project}>{project}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -479,10 +588,9 @@ export default function Timesheet() {
                   <label>Status</label>
                   <select
                     value={form.status}
-                    onChange={e => updateField("status", e.target.value)}
+                    disabled
                   >
-                    <option value="Draft">Draft</option>
-                    <option value="Submitted">Submitted</option>
+                    <option value={form.status}>{form.status}</option>
                   </select>
                 </div>
               </div>
@@ -511,9 +619,17 @@ export default function Timesheet() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="ts-primary-btn">
+                <button
+                  type="submit"
+                  className="ts-primary-btn"
+                  disabled={saving}
+                >
                   <Save size={16} />
-                  {editingId ? "Save Changes" : "Save Timesheet"}
+                  {saving
+                    ? "Saving..."
+                    : editingId
+                      ? "Save Changes"
+                      : "Save Timesheet"}
                 </button>
               </div>
             </form>

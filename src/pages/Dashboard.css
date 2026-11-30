@@ -9,7 +9,8 @@
   min-height: 0;
   padding: 12px 20px;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   background: #f6f7fb;
@@ -73,6 +74,27 @@
   border-radius: 9px;
   font-size: 11px;
   font-weight: 600;
+}
+
+.dashboard-status,
+.dashboard-error {
+  flex-shrink: 0;
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.dashboard-status {
+  color: #687086;
+  background: #fff;
+  border: 1px solid #eceef4;
+}
+
+.dashboard-error {
+  color: #a63d48;
+  background: #fff0f1;
+  border: 1px solid #f3c9ce;
 }
 
 /* =================================
@@ -232,7 +254,7 @@
 ================================= */
 
 .charts-grid {
-  flex: 1;
+  flex: 1 0 300px;
   min-height: 0;
   display: grid;
   grid-template-columns: 1.35fr 1fr;
@@ -623,6 +645,139 @@
 }
 
 /* =================================
+   APPLIED LEAVE REQUESTS
+================================= */
+
+.applied-leaves-panel {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 13px 15px;
+  background: #fff;
+  border: 1px solid #eceef4;
+  border-radius: 13px;
+  box-shadow: 0 3px 12px rgba(33, 42, 75, 0.025);
+}
+
+.applied-leaves-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.applied-leaves-heading h2 {
+  margin: 0;
+  color: #292e43;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.applied-leaves-heading p {
+  margin: 4px 0 0;
+  color: #969caf;
+  font-size: 10px;
+}
+
+.applied-leaves-heading > span {
+  color: #858ba0;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.applied-leaves-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 0.9fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.applied-leave-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.applied-leave-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fafaff;
+  border: 1px solid #f0f1f6;
+  border-radius: 10px;
+}
+
+.applied-leave-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+}
+
+.applied-leave-icon.purple {
+  color: #7568e8;
+  background: #f0eeff;
+}
+
+.applied-leave-icon.orange {
+  color: #e99b37;
+  background: #fff5e7;
+}
+
+.applied-leave-icon.green {
+  color: #1ca889;
+  background: #e7f8f2;
+}
+
+.applied-leave-icon.red {
+  color: #d96572;
+  background: #fff0f1;
+}
+
+.applied-leave-card strong,
+.applied-leave-card span {
+  display: block;
+}
+
+.applied-leave-card strong {
+  color: #30344b;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.applied-leave-card span {
+  margin-top: 2px;
+  color: #9298a9;
+  font-size: 9px;
+}
+
+.applied-leaves-chart {
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 1px solid #eceef4;
+}
+
+.applied-leaves-chart h3 {
+  margin: 0;
+  color: #42495e;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.applied-leaves-empty {
+  height: 170px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #969caf;
+  font-size: 10px;
+}
+
+/* =================================
    BOTTOM INFORMATION
 ================================= */
 
@@ -802,6 +957,16 @@
   .charts-grid {
     flex: none;
     grid-template-columns: 1fr;
+  }
+
+  .applied-leaves-content {
+    grid-template-columns: 1fr;
+  }
+
+  .applied-leaves-chart {
+    padding: 10px 0 0;
+    border-left: 0;
+    border-top: 1px solid #eceef4;
   }
 
   .chart-card {

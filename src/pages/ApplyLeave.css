@@ -46,6 +46,27 @@
   font-size: 12px;
 }
 
+.leave-page-status,
+.leave-page-error {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.leave-page-status {
+  color: #5c5f77;
+  background: #fff;
+  border: 1px solid #e8e9f0;
+}
+
+.leave-page-error {
+  color: #c64d59;
+  background: #fff4f4;
+  border: 1px solid #f5d5d7;
+}
+
 /* Primary button */
 
 .leave-primary-btn {
@@ -75,7 +96,7 @@
 
 .leave-balance-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   width: 100%;
   flex-shrink: 0;
@@ -896,7 +917,7 @@
 /* Compact leave balance cards */
 .leave-balance-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   width: 100%;
   flex-shrink: 0;

@@ -1,5 +1,5 @@
 
-import React, { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -10,11 +10,8 @@ import {
   CalendarDays,
   UserRound,
   Mail,
-  Phone,
-  MapPin,
   Briefcase,
   CalendarDays as CalendarIcon,
-  Camera,
   Pencil,
   X,
   Save,
@@ -24,6 +21,7 @@ import {
   LogOut
 } from "lucide-react";
 
+import { API_BASE_URL, apiUrl } from "../utils/api.js";
 import "./Sidebar.css";
 
 const menuItems = [
@@ -34,29 +32,71 @@ const menuItems = [
   { name: "Holidays", icon: CalendarDays }
 ];
 
+function isAdminEmployee() {
+  try {
+    const currentEmployee = JSON.parse(
+      localStorage.getItem("currentEmployee") || "{}"
+    );
+
+    return String(currentEmployee.role || "").trim().toLowerCase() === "admin";
+  } catch (error) {
+    console.error("Unable to read employee role:", error);
+    return false;
+  }
+}
+
 const defaultProfile = {
-  name: "Hareesh Paladi",
-  employeeId: "EMP-1024",
-  designation: "Software Developer",
-  department: "Engineering",
-  email: "hareesh@example.com",
-  phone: "+91 98765 43210",
-  location: "Hyderabad, Telangana",
-  joiningDate: "2022-06-14",
-  manager: "Project Manager",
-  photo: ""
+  name: "Employee",
+  employeeId: "",
+  designation: "",
+  department: "",
+  email: "",
+  joiningDate: "",
+  role: ""
 };
 
-function getSavedProfile() {
-  try {
-    const saved = localStorage.getItem("worksync_employee_profile");
+function mapEmployeeProfile(employee) {
+  return {
+    ...defaultProfile,
+    name: employee.employeeName || "",
+    employeeId: employee.employeeId || "",
+    designation: employee.designation || "",
+    department: employee.department || "",
+    email: employee.email || "",
+    joiningDate: employee.joiningDate || "",
+    role: employee.role || ""
+  };
+}
 
-    return saved
-      ? { ...defaultProfile, ...JSON.parse(saved) }
-      : defaultProfile;
-  } catch {
-    return defaultProfile;
+async function profileRequest({ method = "GET", body, signal } = {}) {
+  const token = localStorage.getItem("authToken");
+  if (!token) {
+    throw new Error("Please sign in again to access your profile.");
   }
+
+  const response = await fetch(apiUrl("/auth/profile"), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal
+  });
+
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(
+      `Profile API returned a non-JSON response from ${API_BASE_URL}. ` +
+      "Check that the backend is running and VITE_API_URL points to it."
+    );
+  }
+
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.message || "Unable to load employee profile.");
+  }
+
+  return result;
 }
 
 export default function Sidebar({
@@ -66,21 +106,54 @@ export default function Sidebar({
 }) {
   const navigate = useNavigate();
 
-  const [profile, setProfile] = useState(getSavedProfile);
+  const [profile, setProfile] = useState(defaultProfile);
   const [formData, setFormData] = useState(profile);
+  const [isAdmin, setIsAdmin] = useState(isAdminEmployee);
 
   const [showProfile, setShowProfile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState("");
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const fileInputRef = useRef(null);
+  useEffect(() => {
+    const controller = new AbortController();
+
+    profileRequest({ signal: controller.signal })
+      .then(employee => {
+        const liveProfile = mapEmployeeProfile(employee);
+        setProfile(liveProfile);
+        setFormData(liveProfile);
+        setIsAdmin(liveProfile.role.trim().toLowerCase() === "admin");
+      })
+      .catch(loadError => {
+        if (loadError.name !== "AbortError") {
+          setProfileError(
+            loadError instanceof TypeError
+              ? "Unable to connect to the server to load your profile."
+              : loadError instanceof Error
+                ? loadError.message
+                : "Unable to load employee profile."
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setProfileLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   // OPEN PROFILE
   const openProfile = () => {
     setFormData(profile);
     setIsEditing(false);
+    setProfileError("");
     setShowProfile(true);
   };
 
@@ -89,6 +162,7 @@ export default function Sidebar({
     setShowProfile(false);
     setIsEditing(false);
     setFormData(profile);
+    setProfileError("");
   };
 
   // PROFILE INPUT CHANGE
@@ -101,58 +175,37 @@ export default function Sidebar({
     }));
   };
 
-  // PROFILE PHOTO UPLOAD
-  const handlePhotoChange = (e) => {
-    const file = e.target.files?.[0];
-
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      window.alert("Please select a valid image.");
-      e.target.value = "";
-      return;
-    }
-
-    if (file.size > 3 * 1024 * 1024) {
-      window.alert("Please select an image smaller than 3 MB.");
-      e.target.value = "";
-      return;
-    }
-
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      setFormData((prev) => ({
-        ...prev,
-        photo: reader.result
-      }));
-    };
-
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  };
-
   // SAVE PROFILE
-  const saveProfile = () => {
-    if (!formData.name.trim() || !formData.email.trim()) {
-      window.alert("Name and email are required.");
-      return;
-    }
+  const saveProfile = async () => {
+    setProfileError("");
+    setProfileSaving(true);
 
     try {
-      localStorage.setItem(
-        "worksync_employee_profile",
-        JSON.stringify(formData)
-      );
+      const employee = await profileRequest({
+        method: "PUT",
+        body: {
+          department: formData.department.trim(),
+          designation: formData.designation.trim(),
+          joiningDate: formData.joiningDate
+        }
+      });
+      const liveProfile = mapEmployeeProfile(employee);
 
-      setProfile(formData);
+      setProfile(liveProfile);
+      setFormData(liveProfile);
+      setIsAdmin(liveProfile.role.trim().toLowerCase() === "admin");
       setIsEditing(false);
-
       window.alert("Profile updated successfully!");
-    } catch {
-      window.alert(
-        "Unable to save profile. Try using a smaller profile photo."
+    } catch (saveError) {
+      setProfileError(
+        saveError instanceof TypeError
+          ? "Unable to connect to the server to save your profile."
+          : saveError instanceof Error
+            ? saveError.message
+            : "Unable to update employee profile."
       );
+    } finally {
+      setProfileSaving(false);
     }
   };
 
@@ -160,6 +213,7 @@ export default function Sidebar({
   const cancelEditing = () => {
     setFormData(profile);
     setIsEditing(false);
+    setProfileError("");
   };
 
   // OPEN LOGOUT CONFIRMATION
@@ -178,11 +232,14 @@ export default function Sidebar({
 
     setIsLoggingOut(true);
 
-    // Clear authentication information
+    // Clear authentication and employee session
     localStorage.removeItem("authToken");
+    localStorage.removeItem("currentEmployee");
+
+    // Clear session storage
     sessionStorage.clear();
 
-    // Close popups
+    // Close modals
     setShowProfile(false);
     setShowLogoutConfirm(false);
 
@@ -191,15 +248,17 @@ export default function Sidebar({
       onLogout();
     }
 
-    // Redirect to Login page
+    // Redirect to Login
     navigate("/login", { replace: true });
   };
 
-  // USER INITIALS
+  // DYNAMIC LOGGED-IN USER NAME
   const displayName = profile.name || "Employee";
 
+  // USER INITIALS
   const initials = displayName
-    .split(" ")
+    .trim()
+    .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0])
@@ -212,55 +271,50 @@ export default function Sidebar({
       label: "Full Name",
       name: "name",
       icon: User,
-      type: "text"
+      type: "text",
+      editable: false
     },
     {
       label: "Employee ID",
       name: "employeeId",
       icon: IdCard,
-      type: "text"
+      type: "text",
+      editable: false
     },
     {
       label: "Designation",
       name: "designation",
       icon: Briefcase,
-      type: "text"
+      type: "text",
+      editable: true
     },
     {
       label: "Department",
       name: "department",
       icon: Building2,
-      type: "text"
+      type: "text",
+      editable: true
     },
     {
       label: "Email Address",
       name: "email",
       icon: Mail,
-      type: "email"
-    },
-    {
-      label: "Phone Number",
-      name: "phone",
-      icon: Phone,
-      type: "tel"
-    },
-    {
-      label: "Location",
-      name: "location",
-      icon: MapPin,
-      type: "text"
+      type: "email",
+      editable: false
     },
     {
       label: "Joining Date",
       name: "joiningDate",
       icon: CalendarIcon,
-      type: "date"
+      type: "date",
+      editable: true
     },
     {
-      label: "Reporting Manager",
-      name: "manager",
+      label: "Role",
+      name: "role",
       icon: UserRound,
-      type: "text"
+      type: "text",
+      editable: false
     }
   ];
 
@@ -331,7 +385,9 @@ export default function Sidebar({
         <div className="sidebar-label">WORKSPACE</div>
 
         <nav className="sidebar-menu">
-          {menuItems.map((item) => {
+          {menuItems
+            .filter(item => item.name !== "Approvals" || isAdmin)
+            .map((item) => {
             const Icon = item.icon;
 
             return (
@@ -359,13 +415,7 @@ export default function Sidebar({
             className="sidebar-footer"
             onClick={openProfile}
           >
-            <div className="user-avatar">
-              {profile.photo ? (
-                <img src={profile.photo} alt="Profile" />
-              ) : (
-                initials
-              )}
-            </div>
+            <div className="user-avatar">{initials}</div>
 
             <div className="sidebar-user-info">
               <strong>{displayName}</strong>
@@ -413,7 +463,7 @@ export default function Sidebar({
               <div>
                 <h2 id="profile-title">My Profile</h2>
                 <p>
-                  View and manage your employee information
+                  View employee records and update editable details
                 </p>
               </div>
 
@@ -433,41 +483,7 @@ export default function Sidebar({
               {/* PROFILE HERO */}
               <div className="profile-hero">
                 <div className="profile-photo-wrap">
-
-                  {formData.photo ? (
-                    <img
-                      src={formData.photo}
-                      className="profile-photo"
-                      alt="Employee profile"
-                    />
-                  ) : (
-                    <div className="profile-photo-placeholder">
-                      {initials}
-                    </div>
-                  )}
-
-                  {isEditing && (
-                    <>
-                      <button
-                        type="button"
-                        className="profile-camera-btn"
-                        onClick={() =>
-                          fileInputRef.current?.click()
-                        }
-                        title="Change profile photo"
-                      >
-                        <Camera size={17} />
-                      </button>
-
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        onChange={handlePhotoChange}
-                      />
-                    </>
-                  )}
+                  <div className="profile-photo-placeholder">{initials}</div>
                 </div>
 
                 <div className="profile-hero-details">
@@ -486,7 +502,11 @@ export default function Sidebar({
                   <button
                     type="button"
                     className="profile-edit-btn"
-                    onClick={() => setIsEditing(true)}
+                    disabled={profileLoading || !profile.employeeId}
+                    onClick={() => {
+                      setProfileError("");
+                      setIsEditing(true);
+                    }}
                   >
                     <Pencil size={15} />
                     Edit Profile
@@ -496,12 +516,19 @@ export default function Sidebar({
 
               {/* PROFILE FIELDS */}
               <div className="profile-section-heading">
-                <h3>Personal & Employment Details</h3>
+                  <h3>Employee Table Details</h3>
 
                 {isEditing && (
                   <span>Editing mode</span>
                 )}
               </div>
+
+              {profileLoading && (
+                <p className="profile-status">Loading profile from the employee table...</p>
+              )}
+              {profileError && (
+                <p className="profile-error" role="alert">{profileError}</p>
+              )}
 
               <div className="profile-fields-grid">
                 {fields.map((field) => {
@@ -517,7 +544,7 @@ export default function Sidebar({
                         {field.label}
                       </label>
 
-                      {isEditing ? (
+                      {isEditing && field.editable ? (
                         <input
                           id={`profile-${field.name}`}
                           type={field.type}
@@ -525,6 +552,7 @@ export default function Sidebar({
                           value={formData[field.name] || ""}
                           onChange={handleChange}
                           placeholder={`Enter ${field.label.toLowerCase()}`}
+                          disabled={profileSaving}
                         />
                       ) : (
                         <div className="profile-field-value">
@@ -554,6 +582,7 @@ export default function Sidebar({
                     type="button"
                     className="profile-cancel-btn"
                     onClick={cancelEditing}
+                    disabled={profileSaving}
                   >
                     Cancel
                   </button>
@@ -562,9 +591,10 @@ export default function Sidebar({
                     type="button"
                     className="profile-save-btn"
                     onClick={saveProfile}
+                    disabled={profileSaving}
                   >
                     <Save size={16} />
-                    Save Changes
+                    {profileSaving ? "Saving..." : "Save Changes"}
                   </button>
                 </>
               ) : (

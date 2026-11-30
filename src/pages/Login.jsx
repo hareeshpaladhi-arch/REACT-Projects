@@ -1,6 +1,7 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { apiUrl } from "../utils/api.js";
 import "./Login.css";
 
 // Icons
@@ -40,71 +41,6 @@ function ArrowIcon() {
   );
 }
 
-// Demo employee data
-// Replace with your backend authentication API.
-const employees = [
-  {
-    id: "EMP001",
-    name: "Hareesh Paladi",
-    email: "hareesh@worksync.com",
-    password: "123456",
-    department: "IT",
-    designation: "Java Developer",
-    role: "EMPLOYEE",
-    joiningDate: "2022-06-14",
-    leaveBalance: {
-      annual: 12,
-      sick: 6,
-      casual: 6
-    }
-  },
-  {
-    id: "EMP002",
-    name: "Rahul Kumar",
-    email: "rahul@worksync.com",
-    password: "123456",
-    department: "Human Resources",
-    designation: "HR Executive",
-    role: "EMPLOYEE",
-    joiningDate: "2023-02-10",
-    leaveBalance: {
-      annual: 15,
-      sick: 6,
-      casual: 5
-    }
-  },
-  {
-    id: "EMP003",
-    name: "Priya Sharma",
-    email: "priya@worksync.com",
-    password: "123456",
-    department: "Finance",
-    designation: "Accountant",
-    role: "EMPLOYEE",
-    joiningDate: "2024-01-15",
-    leaveBalance: {
-      annual: 10,
-      sick: 6,
-      casual: 4
-    }
-  },
-  {
-    id: "ADM001",
-    name: "Admin",
-    email: "admin@worksync.com",
-    password: "123456",
-    department: "Administration",
-    designation: "Administrator",
-    role: "ADMIN",
-    joiningDate: "2022-01-01",
-    leaveBalance: {
-      annual: 0,
-      sick: 0,
-      casual: 0
-    }
-  }
-];
-
 export default function Login() {
   const navigate = useNavigate();
 
@@ -122,55 +58,53 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = (e) => {
-    e.preventDefault();
+  const handleLogin = async (event) => {
+    event.preventDefault();
     setError("");
 
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || !password) {
       setError("Please enter your email and password.");
       return;
     }
 
     setLoading(true);
 
-    const employee = employees.find(
-      (item) =>
-        item.email.toLowerCase() === email.trim().toLowerCase() &&
-        item.password === password
-    );
+    try {
+      const response = await fetch(apiUrl("/auth/login"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password })
+      });
+      const result = await response.json();
 
-    if (!employee) {
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to sign in.");
+      }
+
+      if (!result.token || !result.employee) {
+        throw new Error("The server returned an invalid login response.");
+      }
+
+      if (rememberMe) {
+        localStorage.setItem("rememberedEmail", email.trim());
+      } else {
+        localStorage.removeItem("rememberedEmail");
+      }
+
+      localStorage.setItem("currentEmployee", JSON.stringify(result.employee));
+      localStorage.setItem("authToken", result.token);
+      navigate("/dashboard", { replace: true });
+    } catch (loginError) {
+      setError(
+        loginError instanceof TypeError
+          ? "Unable to connect to the server. Check that the backend is running."
+          : loginError instanceof Error
+            ? loginError.message
+            : "Unable to sign in."
+      );
+    } finally {
       setLoading(false);
-      setError("Invalid email address or password.");
-      return;
     }
-
-    if (rememberMe) {
-      localStorage.setItem("rememberedEmail", email.trim());
-    } else {
-      localStorage.removeItem("rememberedEmail");
-    }
-
-    const employeeDetails = {
-      employeeId: employee.id,
-      employeeName: employee.name,
-      email: employee.email,
-      department: employee.department,
-      designation: employee.designation,
-      role: employee.role,
-      joiningDate: employee.joiningDate,
-      leaveBalance: employee.leaveBalance
-    };
-
-    localStorage.setItem(
-      "currentEmployee",
-      JSON.stringify(employeeDetails)
-    );
-
-    // Frontend demo token only
-    localStorage.setItem("authToken", "logged-in");
-
-    navigate("/dashboard", { replace: true });
   };
 
   const handleForgotPassword = (e) => {

@@ -1,119 +1,43 @@
 
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search, CheckCircle2, XCircle, Clock3, CalendarDays,
-  FileClock, Eye, X, Check, AlertCircle, History,
-  BriefcaseBusiness, UserRound, Filter
+  FileClock, Eye, X, Check, History,
+  BriefcaseBusiness, Filter
 } from "lucide-react";
+import { API_BASE_URL, apiUrl } from "../utils/api.js";
 import "./Approvals.css";
 
-const initialRequests = [
-  {
-    id: 101,
-    category: "Leave",
-    employee: "Rahul Sharma",
-    employeeId: "EMP001",
-    department: "Development",
-    type: "Casual Leave",
-    from: "2026-12-04",
-    to: "2026-12-05",
-    days: 2,
-    reason: "Personal work",
-    submitted: "2026-11-25",
-    status: "Pending"
-  },
-  {
-    id: 102,
-    category: "Leave",
-    employee: "Priya Reddy",
-    employeeId: "EMP002",
-    department: "QA",
-    type: "Sick Leave",
-    from: "2026-11-27",
-    to: "2026-11-28",
-    days: 2,
-    reason: "Health reasons",
-    submitted: "2026-11-24",
-    status: "Pending"
-  },
-  {
-    id: 103,
-    category: "Timesheet",
-    employee: "Kiran Kumar",
-    employeeId: "EMP003",
-    department: "Development",
-    project: "Maaden",
-    week: "Nov 16 - Nov 22, 2026",
-    hours: 40,
-    submitted: "2026-11-23",
-    reason: "Weekly timesheet submission",
-    status: "Pending",
-    dailyHours: [
-      { day: "Monday", date: "Nov 16", hours: 8 },
-      { day: "Tuesday", date: "Nov 17", hours: 8 },
-      { day: "Wednesday", date: "Nov 18", hours: 8 },
-      { day: "Thursday", date: "Nov 19", hours: 8 },
-      { day: "Friday", date: "Nov 20", hours: 8 }
-    ]
-  },
-  {
-    id: 104,
-    category: "Timesheet",
-    employee: "Suresh B",
-    employeeId: "EMP004",
-    department: "Integration",
-    project: "PIH",
-    week: "Nov 16 - Nov 22, 2026",
-    hours: 38,
-    submitted: "2026-11-23",
-    reason: "Weekly timesheet submission",
-    status: "Pending",
-    dailyHours: [
-      { day: "Monday", date: "Nov 16", hours: 8 },
-      { day: "Tuesday", date: "Nov 17", hours: 7 },
-      { day: "Wednesday", date: "Nov 18", hours: 8 },
-      { day: "Thursday", date: "Nov 19", hours: 8 },
-      { day: "Friday", date: "Nov 20", hours: 7 }
-    ]
-  },
-  {
-    id: 105,
-    category: "Leave",
-    employee: "Anjali Rao",
-    employeeId: "EMP005",
-    department: "HR",
-    type: "Earned Leave",
-    from: "2026-11-30",
-    to: "2026-12-02",
-    days: 3,
-    reason: "Family function",
-    submitted: "2026-11-20",
-    status: "Approved",
-    actionDate: "2026-11-21"
-  },
-  {
-    id: 106,
-    category: "Timesheet",
-    employee: "Vikram R",
-    employeeId: "EMP006",
-    department: "Development",
-    project: "JSW",
-    week: "Nov 09 - Nov 15, 2026",
-    hours: 35,
-    submitted: "2026-11-16",
-    reason: "Weekly timesheet submission",
-    status: "Rejected",
-    rejectionReason: "Please update the missing working hours.",
-    actionDate: "2026-11-17",
-    dailyHours: [
-      { day: "Monday", date: "Nov 09", hours: 8 },
-      { day: "Tuesday", date: "Nov 10", hours: 8 },
-      { day: "Wednesday", date: "Nov 11", hours: 7 },
-      { day: "Thursday", date: "Nov 12", hours: 6 },
-      { day: "Friday", date: "Nov 13", hours: 6 }
-    ]
+async function approvalsRequest(path = "", { method = "GET", body, signal } = {}) {
+  const token = localStorage.getItem("authToken");
+  if (!token) {
+    throw new Error("Please sign in again to access approvals.");
   }
-];
+
+  const response = await fetch(apiUrl(`/approvals${path}`), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal
+  });
+
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(
+      `Approvals API returned a non-JSON response from ${API_BASE_URL}. ` +
+      "Check that the backend is running and VITE_API_URL points to it."
+    );
+  }
+
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.message || "Approval request failed.");
+  }
+
+  return result;
+}
 
 const formatDate = (date) =>
   new Date(date + "T00:00:00").toLocaleDateString("en-IN", {
@@ -123,14 +47,34 @@ const formatDate = (date) =>
   });
 
 export default function Approvals() {
-  const [requests, setRequests] = useState(initialRequests);
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [rejectRequest, setRejectRequest] = useState(null);
-  const [rejectionReason, setRejectionReason] = useState("");
   const [error, setError] = useState("");
+  const [savingId, setSavingId] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    approvalsRequest("", { signal: controller.signal })
+      .then(setRequests)
+      .catch(loadError => {
+        if (loadError.name !== "AbortError") {
+          setError(loadError.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   const pendingCount = requests.filter(r => r.status === "Pending").length;
   const approvedCount = requests.filter(r => r.status === "Approved").length;
@@ -157,39 +101,44 @@ export default function Approvals() {
     });
   }, [requests, activeTab, statusFilter, search]);
 
-  const updateStatus = (id, status, reason = "") => {
-    setRequests(previous =>
-      previous.map(request =>
-        request.id === id
-          ? {
-              ...request,
-              status,
-              rejectionReason: reason,
-              actionDate: new Date().toISOString().slice(0, 10)
-            }
-          : request
-      )
-    );
+  const updateStatus = async (id, status) => {
+    const request = requests.find(item => item.id === id);
+    if (!request) return;
 
-    setSelectedRequest(null);
-    setRejectRequest(null);
-    setRejectionReason("");
+    setSavingId(id);
     setError("");
+
+    try {
+      const result = await approvalsRequest(
+        `/${request.category.toLowerCase()}/${encodeURIComponent(request.recordId)}`,
+        { method: "PATCH", body: { status } }
+      );
+
+      setRequests(previous =>
+        previous.map(item =>
+          item.id === id
+            ? { ...item, status: result.status, actionDate: result.actionDate }
+            : item
+        )
+      );
+      setSelectedRequest(null);
+      setRejectRequest(null);
+    } catch (updateError) {
+      setError(updateError.message);
+    } finally {
+      setSavingId("");
+    }
   };
 
   const openReject = (request) => {
     setRejectRequest(request);
-    setRejectionReason("");
     setError("");
   };
 
   const submitRejection = () => {
-    if (!rejectionReason.trim()) {
-      setError("Please enter a rejection reason.");
-      return;
+    if (rejectRequest) {
+      updateStatus(rejectRequest.id, "Rejected");
     }
-
-    updateStatus(rejectRequest.id, "Rejected", rejectionReason.trim());
   };
 
   const openDetails = (request) => {
@@ -214,6 +163,8 @@ export default function Approvals() {
           })}
         </div>
       </div>
+
+      {error && <p className="approval-error" role="alert">{error}</p>}
 
       {/* Summary cards */}
       <div className="approval-stats">
@@ -324,6 +275,8 @@ export default function Approvals() {
               <option value="Pending">Pending</option>
               <option value="Approved">Approved</option>
               <option value="Rejected">Rejected</option>
+              <option value="Draft">Draft</option>
+              <option value="Cancelled">Cancelled</option>
             </select>
           </div>
         </div>
@@ -343,7 +296,15 @@ export default function Approvals() {
             </thead>
 
             <tbody>
-              {filteredRequests.map(request => (
+              {loading && (
+                <tr>
+                  <td colSpan="6">
+                    <div className="approval-empty">Loading requests...</div>
+                  </td>
+                </tr>
+              )}
+
+              {!loading && filteredRequests.map(request => (
                 <tr key={request.id}>
                   <td>
                     <div className="approval-employee">
@@ -383,7 +344,7 @@ export default function Approvals() {
                     ) : (
                       <div className="request-details">
                         <strong>{request.project} Project</strong>
-                        <span>{request.week}</span>
+                        <span>{formatDate(request.week)}</span>
                         <small>{request.hours} hours</small>
                       </div>
                     )}
@@ -415,6 +376,7 @@ export default function Approvals() {
                           <button
                             className="action-approve"
                             title="Approve"
+                            disabled={savingId === request.id}
                             onClick={() => updateStatus(request.id, "Approved")}
                           >
                             <Check size={16} />
@@ -423,6 +385,7 @@ export default function Approvals() {
                           <button
                             className="action-reject"
                             title="Reject"
+                            disabled={savingId === request.id}
                             onClick={() => openReject(request)}
                           >
                             <X size={16} />
@@ -434,13 +397,13 @@ export default function Approvals() {
                 </tr>
               ))}
 
-              {filteredRequests.length === 0 && (
+              {!loading && filteredRequests.length === 0 && (
                 <tr>
                   <td colSpan="6">
                     <div className="approval-empty">
                       <FileClock size={30} />
-                      <strong>No requests found</strong>
-                      <span>Try changing your search or filters.</span>
+                      <strong>{error ? "Unable to load requests" : "No requests found"}</strong>
+                      {!error && <span>Try changing your search or filters.</span>}
                     </div>
                   </td>
                 </tr>
@@ -530,16 +493,20 @@ export default function Approvals() {
                     <label>Total Hours</label>
                     <strong>{selectedRequest.hours} hours</strong>
                   </div>
+                  <div>
+                    <label>Task</label>
+                    <strong>{selectedRequest.task || "—"}</strong>
+                  </div>
                   <div className="detail-full">
-                    <label>Week Period</label>
-                    <strong>{selectedRequest.week}</strong>
+                    <label>Work Date</label>
+                    <strong>{formatDate(selectedRequest.week)}</strong>
                   </div>
                 </>
               )}
 
               <div className="detail-full">
-                <label>Reason / Description</label>
-                <strong>{selectedRequest.reason}</strong>
+                <label>{selectedRequest.category === "Leave" ? "Reason" : "Description"}</label>
+                <strong>{selectedRequest.reason || "—"}</strong>
               </div>
             </div>
 
@@ -549,22 +516,14 @@ export default function Approvals() {
                   <h3>Daily Working Hours</h3>
                   {selectedRequest.dailyHours.map((day, index) => (
                     <div className="daily-hours-row" key={index}>
-                      <span>{day.day} <small>{day.date}</small></span>
+                      <span>{day.day} <small>{formatDate(day.date)}</small></span>
                       <strong>{day.hours} hrs</strong>
                     </div>
                   ))}
                 </div>
               )}
 
-            {selectedRequest.rejectionReason && (
-              <div className="rejection-note">
-                <AlertCircle size={16} />
-                <div>
-                  <strong>Rejection Reason</strong>
-                  <p>{selectedRequest.rejectionReason}</p>
-                </div>
-              </div>
-            )}
+            {error && <span className="approval-error" role="alert">{error}</span>}
 
             {selectedRequest.status === "Pending" && (
               <div className="approval-modal-actions">
@@ -580,6 +539,7 @@ export default function Approvals() {
                 </button>
                 <button
                   className="modal-approve-button"
+                  disabled={savingId === selectedRequest.id}
                   onClick={() => updateStatus(selectedRequest.id, "Approved")}
                 >
                   <Check size={16} /> Approve Request
@@ -607,18 +567,9 @@ export default function Approvals() {
               </button>
             </div>
 
-            <label className="reject-reason-label">Reason for rejection</label>
-            <textarea
-              rows="4"
-              placeholder="Enter the reason for rejecting this request..."
-              value={rejectionReason}
-              onChange={e => {
-                setRejectionReason(e.target.value);
-                setError("");
-              }}
-            />
+            {error && <span className="approval-error" role="alert">{error}</span>}
 
-            {error && <span className="approval-error">{error}</span>}
+            <p>This request will be marked as rejected in the database.</p>
 
             <div className="approval-modal-actions">
               <button
@@ -629,6 +580,7 @@ export default function Approvals() {
               </button>
               <button
                 className="modal-reject-button"
+                disabled={savingId === rejectRequest.id}
                 onClick={submitRejection}
               >
                 Confirm Rejection
