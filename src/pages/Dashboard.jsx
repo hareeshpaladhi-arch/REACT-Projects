@@ -256,8 +256,8 @@ export default function Dashboard() {
         });
         if (!response.headers.get("content-type")?.includes("application/json")) {
           throw new Error(
-            `Dashboard API returned a non-JSON response from ${API_BASE_URL}. ` +
-            "Check that the backend is running and VITE_API_URL points to it."
+            `Dashboard API returned a non-JSON response (HTTP ${response.status}) from ${API_BASE_URL}. ` +
+            "Check the Vercel function logs."
           );
         }
         const result = await response.json();

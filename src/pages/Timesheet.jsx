@@ -31,8 +31,8 @@ async function timesheetRequest(path, { method = "GET", body, signal } = {}) {
 
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error(
-      `Timesheet API returned a non-JSON response from ${API_BASE_URL}. ` +
-      "Check that the backend is running and VITE_API_URL points to it."
+      `Timesheet API returned a non-JSON response (HTTP ${response.status}) from ${API_BASE_URL}. ` +
+      "Check the Vercel function logs."
     );
   }
 

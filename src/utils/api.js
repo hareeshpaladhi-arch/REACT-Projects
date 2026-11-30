@@ -11,5 +11,6 @@ export function apiUrl(path) {
     );
   }
 
-  return `${API_BASE_URL}/api${path}`;
+  const normalizedPath = path.replace(/\/+$/, "") || "/";
+  return `${API_BASE_URL}/api${normalizedPath}`;
 }
