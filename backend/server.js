@@ -34,6 +34,10 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/timesheets", timesheetRoutes);
 
-app.listen(port, () => {
-  console.log(`Backend listening on port ${port}`);
-});
+export default app;
+
+if (process.env.VERCEL !== "1") {
+  app.listen(port, () => {
+    console.log(`Backend listening on port ${port}`);
+  });
+}
