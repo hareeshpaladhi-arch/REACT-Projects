@@ -103,6 +103,22 @@ function isValidId(id) {
   return /^\d+$/.test(id);
 }
 
+router.get("/projects", requireAuth, async (_request, response) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT project_name
+       FROM worksync_projects
+       WHERE active_flag = 'Y'
+       ORDER BY project_name`
+    );
+
+    response.json(rows.map(row => row.project_name));
+  } catch (error) {
+    console.error("Timesheet project load error:", error);
+    response.status(500).json({ message: "Unable to load projects" });
+  }
+});
+
 router.get("/", requireAuth, async (request, response) => {
   try {
     const [rows] = await pool.execute(
@@ -131,8 +147,8 @@ router.post("/", requireAuth, async (request, response) => {
     const [result] = await pool.execute(
       `INSERT INTO employee_timesheet
         (employee_id, work_date, project_name, task_title, task_description,
-         check_in, check_out, break_minutes, working_hours, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
+         check_in, check_out, break_minutes, working_hours, status, created_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', CURRENT_TIMESTAMP)`,
       [
         request.auth.employeeId,
         entry.date,

@@ -68,6 +68,7 @@ const emptyForm = {
 
 export default function Timesheet() {
   const [entries, setEntries] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [showModal, setShowModal] = useState(false);
@@ -82,8 +83,14 @@ export default function Timesheet() {
   useEffect(() => {
     const controller = new AbortController();
 
-    timesheetRequest("", { signal: controller.signal })
-      .then(setEntries)
+    Promise.all([
+      timesheetRequest("", { signal: controller.signal }),
+      timesheetRequest("/projects", { signal: controller.signal })
+    ])
+      .then(([timesheetEntries, projectNames]) => {
+        setEntries(timesheetEntries);
+        setProjects(projectNames);
+      })
       .catch(loadError => {
         if (loadError.name !== "AbortError") {
           setPageError(loadError.message);
@@ -252,14 +259,8 @@ export default function Timesheet() {
   const formatHours = (hours) => `${Number(hours).toFixed(1)}h`;
   const exportRows = getTimesheetExportRows(entries);
   const projectOptions = [...new Set([
-    ...entries.map(item => item.project).filter(Boolean),
-    "MDMPrimeX",
-    "Maaden",
-    "PIH",
-    "JSW",
-    "MDRM",
-    "Integral",
-    "Other"
+    ...projects,
+    ...(editingId && form.project ? [form.project] : [])
   ])];
 
   const exportCsv = () => {
@@ -525,7 +526,11 @@ export default function Timesheet() {
                     onChange={e => updateField("project", e.target.value)}
                     required
                   >
-                    <option value="">Select Project</option>
+                    <option value="">
+                      {projectOptions.length
+                        ? "Select Project"
+                        : "No active projects available"}
+                    </option>
                     {projectOptions.map(project => (
                       <option key={project} value={project}>{project}</option>
                     ))}

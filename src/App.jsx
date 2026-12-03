@@ -15,14 +15,30 @@ import ApplyLeave from "./pages/ApplyLeave";
 import Approvals from "./pages/Approvals";
 import Holidays from "./pages/Holidays";
 import Login from "./pages/Login";
+import ChangePassword from "./pages/ChangePassword";
 
 import "./App.css";
 
 // Protect dashboard routes
-function ProtectedRoute({ children }) {
+function ProtectedRoute({ children, requiresPasswordChange = false }) {
   const authToken = localStorage.getItem("authToken");
+  const mustChangePassword =
+    localStorage.getItem("mustChangePassword") === "true";
 
-  return authToken ? children : <Navigate to="/login" replace />;
+  if (!authToken) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (mustChangePassword !== requiresPasswordChange) {
+    return (
+      <Navigate
+        to={mustChangePassword ? "/change-password" : "/dashboard"}
+        replace
+      />
+    );
+  }
+
+  return children;
 }
 
 // Main application with Sidebar
@@ -32,6 +48,7 @@ function MainApp() {
 
   const handleLogout = () => {
     localStorage.removeItem("authToken");
+    localStorage.removeItem("mustChangePassword");
     sessionStorage.clear();
 
     navigate("/login", { replace: true });
@@ -88,9 +105,27 @@ export default function App() {
         <Route
           path="/login"
           element={
-            localStorage.getItem("authToken")
-              ? <Navigate to="/dashboard" replace />
-              : <Login />
+            localStorage.getItem("authToken") ? (
+              <Navigate
+                to={
+                  localStorage.getItem("mustChangePassword") === "true"
+                    ? "/change-password"
+                    : "/dashboard"
+                }
+                replace
+              />
+            ) : (
+              <Login />
+            )
+          }
+        />
+
+        <Route
+          path="/change-password"
+          element={
+            <ProtectedRoute requiresPasswordChange>
+              <ChangePassword />
+            </ProtectedRoute>
           }
         />
 

@@ -1,6 +1,7 @@
 import express from "express";
 import requireAuth from "../middleware/requireAuth.js";
 import { pool } from "../db.js";
+import { createNotifications } from "../services/notifications.js";
 
 const router = express.Router();
 
@@ -301,8 +302,8 @@ router.post("/", requireAuth, async (request, response) => {
     const [result] = await connection.execute(
       `INSERT INTO employee_leave
         (employee_username, leave_type, from_date, to_date,
-         total_days, reason, task_document, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
+         total_days, reason, task_document, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', CURRENT_TIMESTAMP)`,
       [
         employee.email,
         entry.type,
@@ -316,6 +317,24 @@ router.post("/", requireAuth, async (request, response) => {
     const [rows] = await connection.execute(
       `${selectLeave} WHERE id = ? AND employee_username = ? LIMIT 1`,
       [result.insertId, employee.email]
+    );
+    const [admins] = await connection.execute(
+      `SELECT employee_id
+       FROM employees
+       WHERE UPPER(role) = 'ADMIN' AND employee_id <> ?`,
+      [employee.employee_id]
+    );
+
+    await createNotifications(
+      connection,
+      admins.map(admin => admin.employee_id),
+      {
+        type: "LEAVE_SUBMITTED",
+        title: "New leave request",
+        message: `${employee.employee_name || employee.email} submitted a ${entry.type} request for ${entry.from} to ${entry.to}.`,
+        relatedType: "LEAVE",
+        relatedId: result.insertId,
+      }
     );
 
     await connection.commit();

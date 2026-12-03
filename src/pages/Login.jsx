@@ -100,7 +100,13 @@ export default function Login() {
 
       localStorage.setItem("currentEmployee", JSON.stringify(result.employee));
       localStorage.setItem("authToken", result.token);
-      navigate("/dashboard", { replace: true });
+      if (result.mustChangePassword) {
+        localStorage.setItem("mustChangePassword", "true");
+        navigate("/change-password", { replace: true });
+      } else {
+        localStorage.removeItem("mustChangePassword");
+        navigate("/dashboard", { replace: true });
+      }
     } catch (loginError) {
       setError(
         loginError instanceof TypeError

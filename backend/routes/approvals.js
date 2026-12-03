@@ -2,6 +2,7 @@ import express from "express";
 import requireAdmin from "../middleware/requireAdmin.js";
 import requireAuth from "../middleware/requireAuth.js";
 import { pool } from "../db.js";
+import { createNotifications } from "../services/notifications.js";
 
 const router = express.Router();
 
@@ -15,7 +16,19 @@ const statusNames = {
 };
 
 function formatDate(value) {
-  return value ? String(value).slice(0, 10) : "";
+  if (!value) return "";
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return "";
+
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  const date = String(value).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
 }
 
 function mapStatus(value) {
@@ -26,6 +39,7 @@ function mapStatus(value) {
 function mapLeave(row) {
   const from = formatDate(row.from_date);
   const to = formatDate(row.to_date);
+  const submitted = formatDate(row.submitted);
   const status = mapStatus(row.status);
 
   return {
@@ -40,7 +54,8 @@ function mapLeave(row) {
     to,
     days: Number(row.total_days) || 0,
     reason: row.reason || "",
-    submitted: formatDate(row.submitted),
+    submitted: submitted || from,
+    submissionDateFallback: !submitted,
     status,
     actionDate: status === "Pending" ? "" : formatDate(row.updated_at),
   };
@@ -48,6 +63,7 @@ function mapLeave(row) {
 
 function mapTimesheet(row) {
   const date = formatDate(row.work_date);
+  const submitted = formatDate(row.submitted);
   const status = mapStatus(row.status);
   const weekday = date
     ? new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -70,7 +86,8 @@ function mapTimesheet(row) {
     from: date,
     to: date,
     hours,
-    submitted: formatDate(row.submitted),
+    submitted: submitted || date,
+    submissionDateFallback: !submitted,
     reason: row.task_description || "",
     status,
     actionDate: status === "Pending" ? "" : formatDate(row.updated_date),
@@ -148,8 +165,37 @@ router.patch(
     const idColumn = category === "leave" ? "id" : "timesheet_id";
     const updatedColumn = category === "leave" ? "updated_at" : "updated_date";
 
+    let connection;
     try {
-      const [result] = await pool.execute(
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+
+      const selectRequest =
+        category === "leave"
+          ? `SELECT employee_username, leave_type,
+                    DATE_FORMAT(from_date, '%Y-%m-%d') AS from_date,
+                    DATE_FORMAT(to_date, '%Y-%m-%d') AS to_date, status
+             FROM ${table}
+             WHERE ${idColumn} = ?
+             FOR UPDATE`
+          : `SELECT status FROM ${table} WHERE ${idColumn} = ? FOR UPDATE`;
+      const [rows] = await connection.execute(selectRequest, [id]);
+
+      if (rows.length === 0) {
+        await connection.rollback();
+        return response.status(404).json({ message: "Approval request not found" });
+      }
+
+      if (!["PENDING", "SUBMITTED"].includes(
+        String(rows[0].status || "PENDING").toUpperCase()
+      )) {
+        await connection.rollback();
+        return response.status(409).json({
+          message: "This request has already been reviewed",
+        });
+      }
+
+      const [result] = await connection.execute(
         `UPDATE ${table}
          SET status = ?, ${updatedColumn} = CURRENT_TIMESTAMP
          WHERE ${idColumn} = ?
@@ -158,27 +204,57 @@ router.patch(
       );
 
       if (result.affectedRows === 0) {
-        const [rows] = await pool.execute(
-          `SELECT status FROM ${table} WHERE ${idColumn} = ? LIMIT 1`,
-          [id]
-        );
-
-        if (rows.length === 0) {
-          return response.status(404).json({ message: "Approval request not found" });
-        }
-
+        await connection.rollback();
         return response.status(409).json({
           message: "This request has already been reviewed",
         });
       }
 
+      if (category === "leave") {
+        const leave = rows[0];
+        const username = leave.employee_username;
+        const [employees] = await connection.execute(
+          `SELECT employee_id
+           FROM employees
+           WHERE LOWER(email) = LOWER(?)
+              OR CAST(employee_id AS CHAR) = ?
+              OR LOWER(employee_name) = LOWER(?)
+           ORDER BY CASE
+             WHEN LOWER(email) = LOWER(?) THEN 0
+             WHEN CAST(employee_id AS CHAR) = ? THEN 1
+             ELSE 2
+           END
+           LIMIT 1`,
+          [username, username, username, username, username]
+        );
+
+        if (employees.length > 0) {
+          const decision = status.toLowerCase();
+          await createNotifications(
+            connection,
+            [employees[0].employee_id],
+            {
+              type: `LEAVE_${status.toUpperCase()}`,
+              title: `Leave request ${decision}`,
+              message: `Your ${leave.leave_type} request for ${leave.from_date} to ${leave.to_date} was ${decision}.`,
+              relatedType: "LEAVE",
+              relatedId: id,
+            }
+          );
+        }
+      }
+
+      await connection.commit();
       response.json({
         status,
         actionDate: new Date().toISOString().slice(0, 10),
       });
     } catch (error) {
+      if (connection) await connection.rollback();
       console.error("Approval status update error:", error);
       response.status(500).json({ message: "Unable to update approval status" });
+    } finally {
+      if (connection) connection.release();
     }
   }
 );

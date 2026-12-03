@@ -18,6 +18,7 @@
 .sidebar-brand {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   font-size: 21px;
   font-weight: 750;
@@ -25,6 +26,13 @@
   margin-bottom: 42px;
   padding-left: 8px;
   flex-shrink: 0;
+}
+
+.sidebar-brand-identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .brand-icon {

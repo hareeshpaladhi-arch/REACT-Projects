@@ -21,6 +21,7 @@ import {
   LogOut
 } from "lucide-react";
 
+import NotificationCenter from "../components/NotificationCenter.jsx";
 import { API_BASE_URL, apiUrl } from "../utils/api.js";
 import "./Sidebar.css";
 
@@ -234,6 +235,7 @@ export default function Sidebar({
 
     // Clear authentication and employee session
     localStorage.removeItem("authToken");
+    localStorage.removeItem("mustChangePassword");
     localStorage.removeItem("currentEmployee");
 
     // Clear session storage
@@ -325,60 +327,63 @@ export default function Sidebar({
 
         {/* BRAND */}
         <div className="sidebar-brand">
-          <svg
-            className="brand-icon"
-            viewBox="0 0 64 64"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <defs>
-              <linearGradient
-                id="workSyncLogo"
-                x1="0"
-                y1="0"
-                x2="1"
-                y2="1"
-              >
-                <stop offset="0%" stopColor="#7775EA" />
-                <stop offset="100%" stopColor="#4148B8" />
-              </linearGradient>
-            </defs>
+          <div className="sidebar-brand-identity">
+            <svg
+              className="brand-icon"
+              viewBox="0 0 64 64"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <linearGradient
+                  id="workSyncLogo"
+                  x1="0"
+                  y1="0"
+                  x2="1"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor="#7775EA" />
+                  <stop offset="100%" stopColor="#4148B8" />
+                </linearGradient>
+              </defs>
 
-            <rect
-              width="64"
-              height="64"
-              rx="17"
-              fill="url(#workSyncLogo)"
-            />
+              <rect
+                width="64"
+                height="64"
+                rx="17"
+                fill="url(#workSyncLogo)"
+              />
 
-            <path
-              d="M13 19 L22 44 L32 27 L42 44 L51 19"
-              fill="none"
-              stroke="#ffffff"
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+              <path
+                d="M13 19 L22 44 L32 27 L42 44 L51 19"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
 
-            <circle
-              cx="48"
-              cy="47"
-              r="10"
-              fill="#22B889"
-              stroke="#ffffff"
-              strokeWidth="2"
-            />
+              <circle
+                cx="48"
+                cy="47"
+                r="10"
+                fill="#22B889"
+                stroke="#ffffff"
+                strokeWidth="2"
+              />
 
-            <path
-              d="M43.5 47 L47 50.5 L53 43.5"
-              fill="none"
-              stroke="#ffffff"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+              <path
+                d="M43.5 47 L47 50.5 L53 43.5"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
 
-          <span>WorkSync</span>
+            <span>WorkSync</span>
+          </div>
+          <NotificationCenter />
         </div>
 
         {/* MENU */}

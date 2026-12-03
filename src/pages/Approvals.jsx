@@ -39,12 +39,25 @@ async function approvalsRequest(path = "", { method = "GET", body, signal } = {}
   return result;
 }
 
-const formatDate = (date) =>
-  new Date(date + "T00:00:00").toLocaleDateString("en-IN", {
+const formatDate = (date) => {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return "—";
+  }
+
+  const parsedDate = new Date(`${date}T00:00:00`);
+  if (
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== date
+  ) {
+    return "—";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric"
   });
+};
 
 export default function Approvals() {
   const [requests, setRequests] = useState([]);
@@ -350,7 +363,14 @@ export default function Approvals() {
                     )}
                   </td>
 
-                  <td className="submitted-date">
+                  <td
+                    className="submitted-date"
+                    title={
+                      request.submissionDateFallback
+                        ? "Submission date unavailable; showing the request date."
+                        : undefined
+                    }
+                  >
                     {formatDate(request.submitted)}
                   </td>
 

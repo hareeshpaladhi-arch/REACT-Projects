@@ -7,6 +7,20 @@ Currently, two official plugins are available:
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
 - [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
 
+## Database migrations
+
+Before deploying the backend, apply both migration scripts:
+
+```sh
+mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261201_add_must_change_password.sql
+mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261201_create_notifications.sql
+```
+
+The first migration adds the `must_change_password` flag used to require
+temporary passwords to be changed before accessing the application. The
+second creates the notification table used for leave submission and decision
+alerts.
+
 ## React Compiler
 
 The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
