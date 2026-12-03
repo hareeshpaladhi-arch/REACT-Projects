@@ -403,6 +403,8 @@ export default function Sidebar({
                 <button
                   key={item.name}
                   type="button"
+                  aria-label={menuName}
+                  title={menuName}
                   className={`sidebar-item ${
                     activeMenu === item.name ? "active" : ""
                   }`}
@@ -422,6 +424,8 @@ export default function Sidebar({
           <button
             type="button"
             className="sidebar-footer"
+            aria-label="Open my account"
+            title="My Account"
             onClick={openProfile}
           >
             <div className="user-avatar">{initials}</div>
@@ -441,6 +445,8 @@ export default function Sidebar({
           <button
             type="button"
             className="sidebar-logout-btn"
+            aria-label="Sign out"
+            title="Sign Out"
             onClick={handleLogout}
           >
             <LogOut size={19} />

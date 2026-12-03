@@ -686,6 +686,82 @@
   .chart-card {
     padding: 13px;
   }
+
+  .chart-card-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .chart-card-header > div:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .chart-period-toggle {
+    margin-left: 41px;
+  }
+}
+
+@media (max-width: 400px) {
+  .dashboard-page {
+    padding: 10px;
+  }
+
+  .dashboard-header {
+    gap: 8px;
+  }
+
+  .summary-grid {
+    gap: 7px;
+  }
+
+  .summary-card {
+    padding: 9px;
+  }
+
+  .summary-card-top {
+    gap: 5px;
+  }
+
+  .summary-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .summary-change {
+    padding: 4px 6px;
+    font-size: 8px;
+  }
+
+  .summary-value {
+    gap: 4px;
+    font-size: 20px;
+  }
+
+  .summary-value span {
+    font-size: 10px;
+  }
+
+  .summary-title {
+    font-size: 9px;
+  }
+
+  .summary-description {
+    font-size: 8px;
+  }
+
+  .chart-card {
+    padding: 11px;
+  }
+
+  .chart-card-header h2 {
+    font-size: 13px;
+  }
+
+  .chart-card-header p {
+    font-size: 9px;
+  }
 }
 
 @media (min-width: 981px) and (min-height: 680px) {

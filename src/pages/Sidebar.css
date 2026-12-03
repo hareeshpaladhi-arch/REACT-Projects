@@ -707,3 +707,62 @@
     gap: 8px;
   }
 }
+
+@media (max-width: 600px) {
+  .sidebar {
+    width: 68px;
+    min-width: 68px;
+    flex-basis: 68px;
+    padding: 14px 8px;
+  }
+
+  .sidebar-brand {
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    padding: 0;
+    margin-bottom: 18px;
+  }
+
+  .sidebar-brand-identity {
+    width: 100%;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .sidebar-brand-identity > span,
+  .sidebar-label,
+  .sidebar-item > span,
+  .sidebar-user-info,
+  .account-edit-icon,
+  .sidebar-logout-btn > span {
+    display: none;
+  }
+
+  .sidebar-menu {
+    align-items: center;
+  }
+
+  .sidebar-item {
+    width: 48px;
+    min-height: 44px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+    margin: 0 auto;
+  }
+
+  .sidebar-footer {
+    justify-content: center;
+    gap: 0;
+    padding: 12px 0;
+  }
+
+  .sidebar-logout-btn {
+    width: 48px;
+    justify-content: center;
+    gap: 0;
+    padding: 12px 0;
+    margin: 8px auto 10px;
+  }
+}
