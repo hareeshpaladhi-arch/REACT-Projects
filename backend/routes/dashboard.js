@@ -17,12 +17,29 @@ function getWeekDates() {
   nextMonday.setUTCDate(nextMonday.getUTCDate() + 7);
 
   const formatDate = date => date.toISOString().slice(0, 10);
+  const monthStart = new Date(Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    1
+  ));
+  const nextMonthStart = new Date(Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth() + 1,
+    1
+  ));
 
   return {
     start: formatDate(monday),
     end: formatDate(nextMonday),
     yearStart: `${today.getUTCFullYear()}-01-01`,
     nextYearStart: `${today.getUTCFullYear() + 1}-01-01`,
+    monthStart: formatDate(monthStart),
+    nextMonthStart: formatDate(nextMonthStart),
+    monthDays: new Date(Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth() + 1,
+      0
+    )).getUTCDate(),
   };
 }
 
@@ -63,7 +80,15 @@ router.get("/", requireAuth, async (request, response) => {
       employee.email,
       employee.employee_name,
     ];
-    const [leaveRows, timesheetRows, applicationRows] = await Promise.all([
+    const [
+      leaveRows,
+      timesheetRows,
+      monthlyTimesheetRows,
+      yearlyTimesheetRows,
+      applicationRows,
+      dailyApplicationRows,
+      yearlyApplicationRows,
+    ] = await Promise.all([
       pool.execute(
         `SELECT leave_type, SUM(total_days) AS used_days
          FROM employee_leave
@@ -89,6 +114,27 @@ router.get("/", requireAuth, async (request, response) => {
         [employee.employee_id, dates.start, dates.end]
       ),
       pool.execute(
+        `SELECT DATE_FORMAT(work_date, '%Y-%m-%d') AS work_date,
+                SUM(COALESCE(working_hours, 0)) AS hours
+         FROM employee_timesheet
+         WHERE employee_id = ?
+           AND work_date >= ?
+           AND work_date < ?
+         GROUP BY work_date
+         ORDER BY work_date`,
+        [employee.employee_id, dates.monthStart, dates.nextMonthStart]
+      ),
+      pool.execute(
+        `SELECT YEAR(work_date) AS work_year,
+                SUM(COALESCE(working_hours, 0)) AS hours
+         FROM employee_timesheet
+         WHERE employee_id = ?
+           AND work_date IS NOT NULL
+         GROUP BY YEAR(work_date)
+         ORDER BY work_year`,
+        [employee.employee_id]
+      ),
+      pool.execute(
         `SELECT UPPER(COALESCE(status, 'PENDING')) AS status,
                 COUNT(*) AS request_count
          FROM employee_leave
@@ -96,11 +142,38 @@ router.get("/", requireAuth, async (request, response) => {
          GROUP BY UPPER(COALESCE(status, 'PENDING'))`,
         employeeKeys
       ),
+      pool.execute(
+        `SELECT DATE_FORMAT(
+                  COALESCE(created_at, from_date), '%Y-%m-%d'
+                ) AS request_date,
+                COUNT(*) AS request_count
+         FROM employee_leave
+         WHERE employee_username IN (?, ?, ?)
+           AND COALESCE(created_at, from_date) >= ?
+           AND COALESCE(created_at, from_date) < ?
+         GROUP BY DATE(COALESCE(created_at, from_date))
+         ORDER BY request_date`,
+        [...employeeKeys, dates.monthStart, dates.nextMonthStart]
+      ),
+      pool.execute(
+        `SELECT YEAR(COALESCE(created_at, from_date)) AS request_year,
+                COUNT(*) AS request_count
+         FROM employee_leave
+         WHERE employee_username IN (?, ?, ?)
+           AND COALESCE(created_at, from_date) IS NOT NULL
+         GROUP BY YEAR(COALESCE(created_at, from_date))
+         ORDER BY request_year`,
+        employeeKeys
+      ),
     ]);
 
     const [approvedLeaves] = leaveRows;
     const [timesheetEntries] = timesheetRows;
+    const [timesheetByDayRows] = monthlyTimesheetRows;
+    const [timesheetByYearRows] = yearlyTimesheetRows;
     const [applicationRowsByStatus] = applicationRows;
+    const [applicationsByDayRows] = dailyApplicationRows;
+    const [applicationsByYearRows] = yearlyApplicationRows;
     const leaveUsedByCategory = { annual: 0, sick: 0, casual: 0 };
     const applicationCounts = {
       pending: 0,
@@ -138,6 +211,56 @@ router.get("/", requireAuth, async (request, response) => {
         name: applicationStatusNames[status],
         value: count,
       }));
+    const dailyCounts = new Map(
+      applicationsByDayRows.map(row => [
+        row.request_date,
+        Number(row.request_count) || 0,
+      ])
+    );
+    const applicationsByDay = Array.from(
+      { length: dates.monthDays },
+      (_, index) => {
+        const date = new Date(Date.UTC(
+          Number(dates.monthStart.slice(0, 4)),
+          Number(dates.monthStart.slice(5, 7)) - 1,
+          index + 1
+        )).toISOString().slice(0, 10);
+
+        return {
+          date,
+          count: dailyCounts.get(date) || 0,
+        };
+      }
+    );
+    const applicationsByYear = applicationsByYearRows.map(row => ({
+      year: Number(row.request_year),
+      count: Number(row.request_count) || 0,
+    }));
+    const monthlyHoursByDate = new Map(
+      timesheetByDayRows.map(row => [
+        row.work_date,
+        Number(row.hours) || 0,
+      ])
+    );
+    const timesheetByDay = Array.from(
+      { length: dates.monthDays },
+      (_, index) => {
+        const date = new Date(Date.UTC(
+          Number(dates.monthStart.slice(0, 4)),
+          Number(dates.monthStart.slice(5, 7)) - 1,
+          index + 1
+        )).toISOString().slice(0, 10);
+
+        return {
+          date,
+          hours: monthlyHoursByDate.get(date) || 0,
+        };
+      }
+    );
+    const timesheetByYear = timesheetByYearRows.map(row => ({
+      year: Number(row.work_year),
+      hours: Number(row.hours) || 0,
+    }));
 
     for (const leave of approvedLeaves) {
       const category = getLeaveCategory(leave.leave_type);
@@ -202,6 +325,8 @@ router.get("/", requireAuth, async (request, response) => {
         weeklyHours,
         averageDailyHours: loggedDays ? weeklyHours / loggedDays : 0,
         days: weekDays,
+        byDay: timesheetByDay,
+        byYear: timesheetByYear,
       },
       leave: {
         totalAllocated: availableLeave + approvedLeaveDays,
@@ -215,6 +340,8 @@ router.get("/", requireAuth, async (request, response) => {
           rejected: applicationCounts.rejected,
           cancelled: applicationCounts.cancelled,
           byStatus: applicationsByStatus,
+          byDay: applicationsByDay,
+          byYear: applicationsByYear,
         },
       },
     });

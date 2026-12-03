@@ -5,7 +5,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import authRoutes from "./routes/auth.js";
 import approvalRoutes from "./routes/approvals.js";
+import adminDashboardRoutes from "./routes/adminDashboard.js";
 import dashboardRoutes from "./routes/dashboard.js";
+import holidayCalendarRoutes from "./routes/holidayCalendar.js";
 import leaveRoutes from "./routes/leaves.js";
 import notificationRoutes from "./routes/notifications.js";
 import timesheetRoutes from "./routes/timesheets.js";
@@ -42,7 +44,9 @@ app.get("/api/health", async (_request, response) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/approvals", approvalRoutes);
+app.use("/api/dashboard/admin", adminDashboardRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/holidays", holidayCalendarRoutes);
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/timesheets", timesheetRoutes);

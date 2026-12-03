@@ -3,10 +3,10 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 25px 28px;
+  padding: 14px 22px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
   overflow: hidden;
   background: #F5F6FA;
 }
@@ -26,9 +26,9 @@
 }
 
 .timesheet-header h1 {
-  margin: 6px 0;
+  margin: 4px 0;
   color: #292D43;
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 750;
 }
 
@@ -94,27 +94,68 @@
 .ts-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .ts-summary-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 15px 17px;
-  border: 1px solid #EAECF3;
-  border-radius: 12px;
-  background: white;
-  box-shadow: 0 4px 15px rgba(34,38,67,.03);
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid rgba(115, 123, 153, 0.13);
+  border-radius: 15px;
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--summary-tint), transparent 58%),
+    #fff;
+  box-shadow: 0 5px 18px rgba(34, 43, 76, 0.045);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.ts-summary-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--summary-accent);
+  content: "";
+}
+
+.ts-summary-card:nth-child(1) {
+  --summary-accent: #7568e8;
+  --summary-tint: rgba(117, 104, 232, 0.11);
+}
+
+.ts-summary-card:nth-child(2) {
+  --summary-accent: #3987db;
+  --summary-tint: rgba(57, 135, 219, 0.1);
+}
+
+.ts-summary-card:nth-child(3) {
+  --summary-accent: #e99a3c;
+  --summary-tint: rgba(233, 154, 60, 0.1);
+}
+
+.ts-summary-card:nth-child(4) {
+  --summary-accent: #21b995;
+  --summary-tint: rgba(33, 185, 149, 0.12);
+}
+
+.ts-summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(34, 43, 76, 0.09);
 }
 
 .ts-summary-icon {
-  width: 39px;
-  height: 39px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
   border-radius: 10px;
+  flex-shrink: 0;
 }
 
 .ts-summary-icon svg {
@@ -142,13 +183,15 @@
 }
 
 .ts-summary-card h3 {
+  margin: 0;
   color: #292D43;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
+  line-height: 1.1;
 }
 
 .ts-summary-card p {
-  margin-top: 4px;
+  margin: 3px 0 0;
   color: #9298A9;
   font-size: 10px;
   font-weight: 600;
@@ -160,12 +203,22 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  padding: 19px 20px;
-  border: 1px solid #EAECF3;
-  border-radius: 13px;
-  background: white;
-  box-shadow: 0 4px 18px rgba(34,38,67,.035);
+  padding: 12px;
+  border: 1px solid rgba(115, 123, 153, 0.14);
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 8px 28px rgba(34, 43, 76, 0.055),
+    0 1px 3px rgba(34, 43, 76, 0.035);
   overflow: hidden;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.ts-table-card:hover {
+  border-color: rgba(117, 104, 232, 0.25);
+  box-shadow:
+    0 12px 32px rgba(34, 43, 76, 0.08),
+    0 1px 3px rgba(34, 43, 76, 0.035);
 }
 
 .ts-table-heading {
@@ -199,7 +252,7 @@
 .ts-toolbar {
   display: flex;
   gap: 12px;
-  margin: 17px 0;
+  margin: 8px 0;
   flex-shrink: 0;
 }
 
@@ -256,7 +309,7 @@
 }
 
 .ts-table th {
-  padding: 12px 13px;
+  padding: 9px 12px;
   color: #8B91A2;
   font-size: 10px;
   font-weight: 700;
@@ -264,7 +317,7 @@
 }
 
 .ts-table td {
-  padding: 13px;
+  padding: 7px 10px;
   color: #687084;
   font-size: 11px;
   border-bottom: 1px solid #F0F1F5;
@@ -293,7 +346,7 @@
 
 .ts-task {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   color: #777F91;
   font-size: 10px;
 }
@@ -301,7 +354,7 @@
 .ts-description {
   display: block;
   max-width: 250px;
-  margin-top: 3px;
+  margin-top: 2px;
   overflow: hidden;
   color: #A0A6B4;
   font-size: 9px;

@@ -131,16 +131,7 @@ export default function ApplyLeave() {
 
   const leaveDays = calculateLeaveDays(form.from, form.to);
 
-  const balanceCards = useMemo(() => {
-    return balances.map(item => {
-      return {
-        ...item,
-        percentage: item.total > 0
-          ? Math.min(100, (item.used / item.total) * 100)
-          : 0
-      };
-    });
-  }, [balances]);
+  const balanceCards = balances;
 
   const filteredLeaves = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -382,32 +373,20 @@ export default function ApplyLeave() {
 
           return (
             <article className="leave-balance-card" key={item.name}>
-              <div className="leave-balance-top">
-                <div className={`leave-balance-icon ${item.color}`}>
-                  <Icon size={19} />
+              <div className={`leave-balance-icon ${item.color}`}>
+                <Icon size={19} />
+              </div>
+
+              <div className="leave-balance-content">
+                <div className="leave-balance-numbers">
+                  <h2>{item.remaining}</h2>
+                  <span>/ {item.total} days</span>
                 </div>
-                <span className="leave-balance-label">
-                  Available
-                </span>
-              </div>
 
-              <div className="leave-balance-numbers">
-                <h2>{item.remaining}</h2>
-                <span>/ {item.total} days</span>
-              </div>
-
-              <p className="leave-balance-name">{item.name}</p>
-
-              <div className="leave-progress">
-                <span
-                  className={item.color}
-                  style={{ width: `${item.percentage}%` }}
-                />
-              </div>
-
-              <div className="leave-balance-footer">
-                <span>{item.used} used</span>
-                <strong>{item.remaining} remaining</strong>
+                <p className="leave-balance-name">
+                  {item.name}
+                  <span>{item.used} used</span>
+                </p>
               </div>
             </article>
           );

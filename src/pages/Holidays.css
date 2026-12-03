@@ -73,10 +73,22 @@
 
 .holiday-calendar-card,
 .holiday-side-card {
-  background: #fff;
-  border: 1px solid #e9ebf2;
-  border-radius: 13px;
-  box-shadow: 0 2px 8px rgba(25, 35, 70, 0.025);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(115, 123, 153, 0.14);
+  border-radius: 17px;
+  box-shadow:
+    0 8px 28px rgba(34, 43, 76, 0.055),
+    0 1px 3px rgba(34, 43, 76, 0.035);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.holiday-calendar-card:hover,
+.holiday-side-card:hover,
+.upcoming-card:hover {
+  border-color: rgba(117, 104, 232, 0.25);
+  box-shadow:
+    0 12px 32px rgba(34, 43, 76, 0.08),
+    0 1px 3px rgba(34, 43, 76, 0.035);
 }
 
 .holiday-calendar-card {
@@ -116,6 +128,12 @@
 
 .calendar-month-title span {
   color: #989daf;
+  font-size: 10px;
+}
+
+.calendar-error {
+  margin: 8px 0 0;
+  color: #a63d48;
   font-size: 10px;
 }
 
@@ -194,6 +212,10 @@
 
 .legend-dot.company {
   background: #28a77c;
+}
+
+.legend-dot.leave-application {
+  background: #7568e8;
 }
 
 /* =========================================
@@ -315,7 +337,10 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  overflow: hidden;
+  max-height: calc(100% - 27px);
+  padding: 0 1px 20px 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .holiday-event {
@@ -361,14 +386,6 @@
   color: #278461;
 }
 
-.more-holidays {
-  display: block;
-  padding: 2px 3px;
-  color: #777d95;
-  font-size: 8px;
-  line-height: 1.2;
-}
-
 .calendar-add-day {
   position: absolute;
   right: 4px;
@@ -386,6 +403,64 @@
 
 .calendar-day:hover .calendar-add-day {
   display: grid;
+}
+
+.leave-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  min-height: 18px;
+  padding: 3px 4px;
+  border: 0;
+  border-left: 3px solid #7568e8;
+  border-radius: 3px;
+  background: #f1efff;
+  color: #6254c7;
+  text-align: left;
+  font-size: 8px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.leave-event > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leave-event-status {
+  flex-shrink: 0;
+  font-size: 7px;
+  font-weight: 700;
+}
+
+.leave-event.pending,
+.leave-event.submitted {
+  border-left-color: #e5a04c;
+  background: #fff5e9;
+  color: #a96d22;
+}
+
+.leave-event.approved {
+  border-left-color: #35a77e;
+  background: #eaf8f2;
+  color: #278461;
+}
+
+.leave-event.rejected {
+  border-left-color: #d96572;
+  background: #fff0f1;
+  color: #b94d5a;
+}
+
+.leave-event.cancelled {
+  border-left-color: #9aa1b2;
+  background: #f0f1f5;
+  color: #697087;
 }
 
 /* =========================================
@@ -452,14 +527,106 @@
   line-height: 1.4;
 }
 
-.selected-date-empty {
-  margin-top: 15px;
+.selected-date-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
 }
 
-.selected-date-empty > p {
+.selected-date-content > p {
   color: #989daf;
   font-size: 10px;
-  margin: 0 0 12px;
+  margin: 0;
+}
+
+.selected-date-holidays,
+.selected-leave-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.selected-holiday-detail {
+  margin-top: 0;
+  padding: 10px;
+  border: 1px solid rgba(115, 123, 153, 0.13);
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(117, 104, 232, 0.1), transparent 58%),
+    #fff;
+}
+
+.selected-leave-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f1f5;
+}
+
+.selected-leave-item:last-child {
+  border-bottom: 0;
+}
+
+.selected-leave-info {
+  min-width: 0;
+}
+
+.selected-leave-info strong,
+.selected-leave-info span,
+.selected-leave-info small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected-leave-info strong {
+  color: #464c63;
+  font-size: 10px;
+}
+
+.selected-leave-info span,
+.selected-leave-info small {
+  margin-top: 3px;
+  color: #9298aa;
+  font-size: 9px;
+}
+
+.leave-status-pill {
+  flex-shrink: 0;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: #f1efff;
+  color: #6254c7;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.leave-status-pill.pending,
+.leave-status-pill.submitted {
+  background: #fff5e9;
+  color: #a96d22;
+}
+
+.leave-status-pill.approved {
+  background: #eaf8f2;
+  color: #278461;
+}
+
+.leave-status-pill.rejected {
+  background: #fff0f1;
+  color: #b94d5a;
+}
+
+.leave-status-pill.cancelled {
+  background: #f0f1f5;
+  color: #697087;
+}
+
+.selected-date-status {
+  padding: 9px 0;
 }
 
 .side-add-btn {
@@ -495,7 +662,7 @@
 }
 
 .selected-holiday-detail {
-  margin-top: 14px;
+  margin-top: 0;
 }
 
 .holiday-type-pill {
@@ -538,6 +705,10 @@
   display: flex;
   gap: 7px;
   margin-top: 14px;
+}
+
+.selected-date-content > .side-add-btn {
+  align-self: flex-start;
 }
 
 .selected-holiday-actions button {
@@ -877,6 +1048,16 @@
   .holiday-event {
     font-size: 7px;
     padding: 3px 2px;
+  }
+
+  .leave-event {
+    gap: 2px;
+    padding: 3px 2px;
+    font-size: 7px;
+  }
+
+  .leave-event-status {
+    font-size: 6px;
   }
 
   .calendar-add-day {

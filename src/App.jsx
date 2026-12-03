@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -10,6 +10,7 @@ import {
 
 import Sidebar from "./pages/Sidebar";
 import Dashboard from "./pages/Dashboard";
+import AdminDashboard from "./pages/AdminDashboard";
 import Timesheet from "./pages/Timesheet";
 import ApplyLeave from "./pages/ApplyLeave";
 import Approvals from "./pages/Approvals";
@@ -18,6 +19,18 @@ import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 
 import "./App.css";
+
+function isAdminEmployee() {
+  try {
+    const employee = JSON.parse(
+      localStorage.getItem("currentEmployee") || "{}"
+    );
+    return String(employee.role || "").trim().toLowerCase() === "admin";
+  } catch (error) {
+    console.error("Unable to read employee role:", error);
+    return false;
+  }
+}
 
 // Protect dashboard routes
 function ProtectedRoute({ children, requiresPasswordChange = false }) {
@@ -44,6 +57,7 @@ function ProtectedRoute({ children, requiresPasswordChange = false }) {
 // Main application with Sidebar
 function MainApp() {
   const [activeMenu, setActiveMenu] = useState("Dashboard");
+  const [isAdmin] = useState(isAdminEmployee);
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -65,7 +79,9 @@ function MainApp() {
 
       <main className="app-main">
 
-        {activeMenu === "Dashboard" && <Dashboard />}
+        {activeMenu === "Dashboard" && (
+          isAdmin ? <AdminDashboard /> : <Dashboard />
+        )}
         {activeMenu === "Timesheet" && <Timesheet />}
         {activeMenu === "Apply Leave" && <ApplyLeave />}
         {activeMenu === "Approvals" && <Approvals />}

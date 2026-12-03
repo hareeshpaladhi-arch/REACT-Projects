@@ -1,11 +1,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  Search, CheckCircle2, XCircle, Clock3, CalendarDays,
+  Search, CheckCircle2, XCircle, Clock3, CalendarDays, Download,
+  FileSpreadsheet,
   FileClock, Eye, X, Check, History,
   BriefcaseBusiness, Filter
 } from "lucide-react";
 import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { createExcelFile } from "../utils/timesheetExport.js";
 import "./Approvals.css";
 
 async function approvalsRequest(path = "", { method = "GET", body, signal } = {}) {
@@ -44,7 +46,7 @@ const formatDate = (date) => {
     return "—";
   }
 
-  const parsedDate = new Date(`${date}T00:00:00`);
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (
     Number.isNaN(parsedDate.getTime()) ||
     parsedDate.toISOString().slice(0, 10) !== date
@@ -55,9 +57,51 @@ const formatDate = (date) => {
   return parsedDate.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
-    year: "numeric"
+    year: "numeric",
+    timeZone: "UTC"
   });
 };
+
+const approvalExportColumns = [
+  ["Request ID", "recordId"],
+  ["Employee", "employee"],
+  ["Employee ID", "employeeId"],
+  ["Department", "department"],
+  ["Category", "category"],
+  ["Leave Type", "type"],
+  ["Project", "project"],
+  ["Task", "task"],
+  ["Work Date", "week"],
+  ["From Date", "from"],
+  ["To Date", "to"],
+  ["Days", "days"],
+  ["Hours", "hours"],
+  ["Reason / Description", "reason"],
+  ["Submitted", "submitted"],
+  ["Status", "status"],
+  ["Reviewed Date", "actionDate"]
+];
+
+function escapeCsvCell(value) {
+  const text = String(value ?? "");
+  const safeText = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function createApprovalExportFilename(extension) {
+  return `approvals-${new Date().toISOString().slice(0, 10)}.${extension}`;
+}
 
 export default function Approvals() {
   const [requests, setRequests] = useState([]);
@@ -113,6 +157,59 @@ export default function Approvals() {
       return matchesTab && matchesStatus && matchesSearch;
     });
   }, [requests, activeTab, statusFilter, search]);
+
+  const exportFilteredRequests = () => {
+    setError("");
+
+    try {
+      const header = approvalExportColumns.map(([label]) => label);
+      const rows = filteredRequests.map(request =>
+        approvalExportColumns.map(([, key]) => request[key])
+      );
+      const csv = [header, ...rows]
+        .map(row => row.map(escapeCsvCell).join(","))
+        .join("\r\n");
+
+      downloadBlob(
+        new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
+        createApprovalExportFilename("csv")
+      );
+    } catch (exportError) {
+      setError(
+        exportError instanceof Error
+          ? exportError.message
+          : "Unable to export approval requests."
+      );
+    }
+  };
+
+  const exportFilteredRequestsToExcel = () => {
+    setError("");
+
+    try {
+      const rows = filteredRequests.map(request =>
+        Object.fromEntries(
+          approvalExportColumns.map(([label, key]) => [
+            label,
+            request[key] ?? ""
+          ])
+        )
+      );
+
+      downloadBlob(
+        new Blob([createExcelFile(rows, approvalExportColumns, "Approvals")], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }),
+        createApprovalExportFilename("xlsx")
+      );
+    } catch (exportError) {
+      setError(
+        exportError instanceof Error
+          ? exportError.message
+          : "Unable to export approval requests to Excel."
+      );
+    }
+  };
 
   const updateStatus = async (id, status) => {
     const request = requests.find(item => item.id === id);
@@ -278,19 +375,42 @@ export default function Approvals() {
             />
           </div>
 
-          <div className="approval-filter">
-            <Filter size={15} />
-            <select
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
+          <div className="approval-toolbar-actions">
+            <div className="approval-filter">
+              <Filter size={15} />
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+              >
+                <option value="All">All Status</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Draft">Draft</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+
+            <button
+              className="approval-export-button"
+              type="button"
+              title="Download the currently filtered requests as a CSV file"
+              onClick={exportFilteredRequests}
+              disabled={loading || filteredRequests.length === 0}
             >
-              <option value="All">All Status</option>
-              <option value="Pending">Pending</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
-              <option value="Draft">Draft</option>
-              <option value="Cancelled">Cancelled</option>
-            </select>
+              <Download size={15} />
+              Export CSV
+            </button>
+            <button
+              className="approval-export-button"
+              type="button"
+              title="Download the currently filtered requests as an Excel file"
+              onClick={exportFilteredRequestsToExcel}
+              disabled={loading || filteredRequests.length === 0}
+            >
+              <FileSpreadsheet size={15} />
+              Export Excel
+            </button>
           </div>
         </div>
 

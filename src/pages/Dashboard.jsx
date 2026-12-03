@@ -8,9 +8,7 @@ import {
   CheckCircle2,
   Timer,
   BriefcaseBusiness,
-  ChevronDown,
   CalendarCheck,
-  XCircle,
 } from "lucide-react";
 
 import { API_BASE_URL, apiUrl } from "../utils/api.js";
@@ -43,95 +41,138 @@ const summaryCardTemplates = [
   },
 ];
 
-const leaveCategoryStyles = {
-  "Annual Leave": { color: "#21B995", className: "earned" },
-  "Sick Leave": { color: "#F2A65A", className: "sick" },
-  "Casual Leave": { color: "#7568EA", className: "casual" },
+const createTimesheetOption = (hoursByPeriod, view) => {
+  const maxHours = Math.max(
+    ...hoursByPeriod.map(item => Number(item.hours) || 0),
+    0
+  );
+  const interval = Math.max(2, Math.ceil(maxHours / 10) * 2);
+  const maxAxisHours = Math.max(
+    10,
+    Math.ceil(maxHours / interval) * interval
+  );
+
+  return {
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: "#20243A",
+      borderWidth: 0,
+      padding: 10,
+      textStyle: {
+        color: "#fff",
+        fontSize: 12,
+      },
+      formatter: params => {
+        const item = hoursByPeriod[params[0].dataIndex];
+        const label = view === "day" ? item.date : item.year;
+        return `${label}<br/>${params[0].value} working hours`;
+      },
+    },
+
+    grid: {
+      left: 8,
+      right: 12,
+      top: 20,
+      bottom: 12,
+      containLabel: true,
+    },
+
+    xAxis: {
+      type: "category",
+      data: hoursByPeriod.map(item =>
+        view === "day" ? item.date.slice(-2) : String(item.year)
+      ),
+      axisTick: { show: false },
+      axisLine: { show: false },
+      axisLabel: {
+        color: "#9298AA",
+        fontSize: 10,
+        margin: 13,
+        interval: view === "day"
+          ? Math.max(0, Math.ceil(hoursByPeriod.length / 10) - 1)
+          : 0,
+      },
+    },
+
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: maxAxisHours,
+      interval,
+      minInterval: 1,
+      axisTick: { show: false },
+      axisLine: { show: false },
+      axisLabel: {
+        color: "#A0A5B5",
+        fontSize: 10,
+      },
+      splitLine: {
+        lineStyle: {
+          color: "#ECEEF4",
+          type: "dashed",
+        },
+      },
+    },
+
+    series: [
+      {
+        type: "bar",
+        data: hoursByPeriod.map(item => Number(item.hours) || 0),
+        barWidth: view === "day" ? "52%" : "38%",
+        showBackground: true,
+        backgroundStyle: {
+          color: "#F2F1FC",
+          borderRadius: [7, 7, 0, 0],
+        },
+        itemStyle: {
+          color: "#7568EA",
+          borderRadius: [7, 7, 0, 0],
+        },
+        emphasis: {
+          itemStyle: {
+            color: "#5144CF",
+          },
+        },
+      },
+    ],
+  };
 };
 
-const appliedLeaveCardTemplates = [
-  {
-    key: "total",
-    title: "Applied Leaves",
-    icon: CalendarDays,
-    color: "purple",
-  },
-  {
-    key: "pending",
-    title: "Pending",
-    icon: Clock3,
-    color: "orange",
-  },
-  {
-    key: "approved",
-    title: "Approved",
-    icon: CheckCircle2,
-    color: "green",
-  },
-  {
-    key: "rejected",
-    title: "Rejected",
-    icon: XCircle,
-    color: "red",
-  },
-];
-
-const appliedLeaveStatusColors = {
-  Pending: "#F2A65A",
-  Approved: "#21B995",
-  Rejected: "#E76F76",
-  Cancelled: "#9AA1B2",
-  Other: "#7568EA",
-};
-
-const createTimesheetOption = weeklyHours => ({
+const createLeaveApplicationsOption = (applications, view) => ({
   tooltip: {
     trigger: "axis",
-    backgroundColor: "#20243A",
-    borderWidth: 0,
-    padding: 10,
-    textStyle: {
-      color: "#fff",
-      fontSize: 12,
+    formatter: params => {
+      const item = applications[params[0].dataIndex];
+      const label = view === "day" ? item.date : item.year;
+      return `${label}<br/>${params[0].value} request(s)`;
     },
-    formatter: (params) =>
-      `${params[0].axisValue}<br/>${params[0].value} working hours`,
   },
-
   grid: {
-    left: 8,
+    left: 18,
     right: 12,
-    top: 20,
-    bottom: 12,
+    top: 16,
+    bottom: 20,
     containLabel: true,
   },
-
   xAxis: {
     type: "category",
-    data: weeklyHours.map((item) => item.day),
+    data: applications.map(item =>
+      view === "day" ? item.date.slice(-2) : String(item.year)
+    ),
     axisTick: { show: false },
     axisLine: { show: false },
     axisLabel: {
       color: "#9298AA",
-      fontSize: 11,
-      margin: 13,
+      fontSize: 10,
+      interval: view === "day" ? Math.max(0, Math.ceil(applications.length / 10) - 1) : 0,
     },
   },
-
   yAxis: {
     type: "value",
-    min: 0,
-    max: Math.max(
-      10,
-      Math.ceil(Math.max(...weeklyHours.map(item => item.hours), 0) / 2) * 2
-    ),
-    interval: 2,
+    minInterval: 1,
     axisTick: { show: false },
     axisLine: { show: false },
-    axisLabel: {
-      color: "#A0A5B5",
-      fontSize: 10,
-    },
+    axisLabel: { color: "#A0A5B5", fontSize: 9 },
     splitLine: {
       lineStyle: {
         color: "#ECEEF4",
@@ -139,98 +180,15 @@ const createTimesheetOption = weeklyHours => ({
       },
     },
   },
-
   series: [
     {
       type: "bar",
-      data: weeklyHours.map((item) => item.hours),
-      barWidth: "42%",
-      showBackground: true,
-
-      backgroundStyle: {
-        color: "#F2F1FC",
-        borderRadius: [7, 7, 0, 0],
-      },
-
+      data: applications.map(item => item.count),
+      barWidth: view === "day" ? "52%" : "38%",
       itemStyle: {
         color: "#7568EA",
-        borderRadius: [7, 7, 0, 0],
+        borderRadius: [6, 6, 0, 0],
       },
-
-      emphasis: {
-        itemStyle: {
-          color: "#5144CF",
-        },
-      },
-    },
-  ],
-});
-
-const createLeaveBalanceOption = (leaveAvailable, leaveUsed) => ({
-  tooltip: {
-    show: true,
-    trigger: "item",
-    formatter: "{b}: {c} days",
-  },
-
-  series: [
-    {
-      type: "pie",
-      radius: ["76%", "91%"],
-      center: ["50%", "50%"],
-      avoidLabelOverlap: true,
-
-      label: { show: false },
-
-      itemStyle: {
-        borderWidth: 3,
-        borderColor: "#fff",
-        borderRadius: 8,
-      },
-
-      data: [
-        {
-          value: leaveAvailable,
-          name: "Available",
-          itemStyle: { color: "#7568EA" },
-        },
-        {
-          value: leaveUsed,
-          name: "Used",
-          itemStyle: { color: "#EDEBFA" },
-        },
-      ],
-    },
-  ],
-});
-
-const createAppliedLeavesOption = byStatus => ({
-  tooltip: {
-    trigger: "item",
-    formatter: "{b}: {c} request(s)",
-  },
-  legend: {
-    orient: "vertical",
-    right: 6,
-    top: "middle",
-    itemGap: 10,
-    textStyle: { color: "#7F879A", fontSize: 10 },
-  },
-  series: [
-    {
-      type: "pie",
-      radius: ["48%", "74%"],
-      center: ["34%", "50%"],
-      label: { show: false },
-      itemStyle: {
-        borderColor: "#fff",
-        borderWidth: 3,
-        borderRadius: 6,
-      },
-      data: byStatus.map(item => ({
-        ...item,
-        itemStyle: { color: appliedLeaveStatusColors[item.name] || "#7568EA" },
-      })),
     },
   ],
 });
@@ -239,6 +197,8 @@ export default function Dashboard() {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [leaveChartView, setLeaveChartView] = useState("day");
+  const [timesheetChartView, setTimesheetChartView] = useState("day");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -295,6 +255,8 @@ export default function Dashboard() {
       day,
       hours: 0,
     })),
+    byDay: [],
+    byYear: [],
   };
   const leave = dashboardData?.leave || {
     totalAllocated: 0,
@@ -304,27 +266,37 @@ export default function Dashboard() {
   };
   const applications = leave.applications || {
     total: 0,
-    pending: 0,
-    approved: 0,
-    rejected: 0,
-    byStatus: [],
+    byDay: [],
+    byYear: [],
   };
-  const weeklyHours = timesheet.days;
   const totalHours = Number(timesheet.weeklyHours) || 0;
   const averageDailyHours = Number(timesheet.averageDailyHours) || 0;
-  const leaveTotal = Number(leave.totalAllocated) || 0;
+  const hoursByPeriod =
+    timesheetChartView === "day"
+      ? timesheet.byDay || []
+      : timesheet.byYear || [];
+  const displayedHours = hoursByPeriod.reduce(
+    (total, item) => total + (Number(item.hours) || 0),
+    0
+  );
   const leaveUsed = Number(leave.used) || 0;
   const leaveAvailable = Number(leave.available) || 0;
-  const leaveCategories = leave.categories.map(category => ({
-    ...category,
-    ...(leaveCategoryStyles[category.name] || {
-      color: "#7568EA",
-      className: "casual",
-    }),
-  }));
-  const balancePercentage = leaveTotal
-    ? Math.round((leaveAvailable / leaveTotal) * 100)
-    : 0;
+  const applicationTimeline =
+    leaveChartView === "day"
+      ? applications.byDay || []
+      : applications.byYear || [];
+  const totalApplications = applicationTimeline.reduce(
+    (total, item) => total + (Number(item.count) || 0),
+    0
+  );
+  const applicationsOption = createLeaveApplicationsOption(
+    applicationTimeline,
+    leaveChartView
+  );
+  const timesheetOption = createTimesheetOption(
+    hoursByPeriod,
+    timesheetChartView
+  );
   const weeklyTarget = 40;
   const weeklyTargetPercentage = Math.min(
     100,
@@ -352,17 +324,6 @@ export default function Dashboard() {
       change: changes[index],
     };
   });
-  const timesheetOption = createTimesheetOption(weeklyHours);
-  const leaveBalanceOption = createLeaveBalanceOption(
-    leaveAvailable,
-    leaveUsed
-  );
-  const appliedLeaveCards = appliedLeaveCardTemplates.map(card => ({
-    ...card,
-    value: applications[card.key] || 0,
-  }));
-  const appliedLeavesOption = createAppliedLeavesOption(applications.byStatus);
-
   const currentDate = new Date().toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "long",
@@ -467,50 +428,77 @@ export default function Dashboard() {
                 <h2>Timesheet Overview</h2>
               </div>
 
-              <p>Daily working hours and productivity</p>
+              <p>
+                {timesheetChartView === "day"
+                  ? "Daily working hours this month"
+                  : "Working hours across all years"}
+              </p>
             </div>
 
-            <button className="chart-filter">
-              This week
-              <ChevronDown size={14} />
-            </button>
+            <div
+              className="chart-period-toggle"
+              role="group"
+              aria-label="Timesheet chart period"
+            >
+              <button
+                type="button"
+                className={timesheetChartView === "day" ? "active" : ""}
+                aria-pressed={timesheetChartView === "day"}
+                onClick={() => setTimesheetChartView("day")}
+              >
+                Day-wise
+              </button>
+              <button
+                type="button"
+                className={timesheetChartView === "year" ? "active" : ""}
+                aria-pressed={timesheetChartView === "year"}
+                onClick={() => setTimesheetChartView("year")}
+              >
+                Year-wise
+              </button>
+            </div>
           </div>
 
           <div className="chart-highlight">
             <div>
               <div className="highlight-label">
-                TOTAL LOGGED HOURS
+                {timesheetChartView === "day"
+                  ? "HOURS THIS MONTH"
+                  : "HOURS ACROSS ALL YEARS"}
               </div>
 
               <div className="highlight-value">
-                {totalHours.toFixed(1)} <span>hrs</span>
+                {displayedHours.toFixed(1)} <span>hrs</span>
               </div>
             </div>
 
-            <div className="highlight-side">
-              <span>Weekly target</span>
-              <strong>{weeklyTarget} hrs</strong>
-
-              <div className="progress-track">
-                <div
-                  className="progress-fill purple-fill"
-                  style={{ width: `${weeklyTargetPercentage}%` }}
-                />
-              </div>
-            </div>
+            <span className="period-caption">
+              {timesheetChartView === "day" ? "Current month" : "All records"}
+            </span>
           </div>
 
           <div className="chart-container">
-            <ReactECharts
-              option={timesheetOption}
-              notMerge={true}
-              lazyUpdate={true}
-              opts={{ renderer: "canvas" }}
-              style={{
-                width: "100%",
-                height: "100%",
-              }}
-            />
+            {displayedHours > 0 ? (
+              <ReactECharts
+                option={timesheetOption}
+                notMerge={true}
+                lazyUpdate={true}
+                opts={{ renderer: "canvas" }}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                }}
+              />
+            ) : (
+              <div className="timesheet-chart-empty">
+                <Clock3 size={25} />
+                <span>
+                  {timesheetChartView === "day"
+                    ? "No hours logged this month."
+                    : "No timesheet records found."}
+                </span>
+              </div>
+            )}
           </div>
 
         </section>
@@ -518,7 +506,6 @@ export default function Dashboard() {
         {/* LEAVE OVERVIEW */}
 
         <section className="chart-card leave-overview-card">
-
           <div className="chart-card-header">
             <div>
               <div className="chart-title-row">
@@ -529,185 +516,79 @@ export default function Dashboard() {
                 <h2>Leave Overview</h2>
               </div>
 
-              <p>Your annual leave balance and utilization</p>
+              <p>
+                {leaveChartView === "day"
+                  ? "Daily applications this month"
+                  : "Applications across all years"}
+              </p>
             </div>
 
-            <button className="chart-filter">
-              {new Date().getFullYear()}
-              <ChevronDown size={14} />
-            </button>
+            <div
+              className="chart-period-toggle"
+              role="group"
+              aria-label="Leave chart period"
+            >
+              <button
+                type="button"
+                className={leaveChartView === "day" ? "active" : ""}
+                aria-pressed={leaveChartView === "day"}
+                onClick={() => setLeaveChartView("day")}
+              >
+                Day-wise
+              </button>
+              <button
+                type="button"
+                className={leaveChartView === "year" ? "active" : ""}
+                aria-pressed={leaveChartView === "year"}
+                onClick={() => setLeaveChartView("year")}
+              >
+                Year-wise
+              </button>
+            </div>
           </div>
 
-          {/* BALANCE */}
-
-          <div className="leave-balance-panel">
-
-            <div className="leave-balance-main">
-              <span className="leave-label">
-                AVAILABLE LEAVES
-              </span>
-
-              <div className="leave-balance-value">
-                {leaveAvailable}
-                <span>days</span>
+          <div className="chart-highlight leave-requests-highlight">
+            <div>
+              <div className="highlight-label">
+                {leaveChartView === "day"
+                  ? "REQUESTS THIS MONTH"
+                  : "REQUESTS ACROSS ALL YEARS"}
               </div>
-
-              <span className="leave-subtitle">
-                Remaining leave balance
-              </span>
+              <div className="highlight-value">
+                {totalApplications} <span>requests</span>
+              </div>
             </div>
+            <span className="period-caption">
+              {leaveChartView === "day" ? "Current month" : "All records"}
+            </span>
+          </div>
 
-            <div className="leave-circle">
+          <div className="leave-application-chart">
+            {totalApplications > 0 ? (
               <ReactECharts
-                option={leaveBalanceOption}
+                option={applicationsOption}
                 notMerge={true}
                 lazyUpdate={true}
+                opts={{ renderer: "canvas" }}
                 style={{
                   width: "100%",
                   height: "100%",
                 }}
               />
-
-              <div className="leave-circle-center">
-                <strong>{balancePercentage}%</strong>
-                <span>Balance</span>
+            ) : (
+              <div className="leave-applications-empty">
+                <CalendarDays size={26} />
+                <span>
+                  {leaveChartView === "day"
+                    ? "No leave applications this month."
+                    : "No leave applications found."}
+                </span>
               </div>
-            </div>
-
+            )}
           </div>
-
-          {/* LEAVE STATS */}
-
-          <div className="leave-stats-grid">
-
-            <div className="leave-stat-box">
-              <span className="leave-stat-dot purple-dot" />
-
-              <div>
-                <strong>{leaveTotal}</strong>
-                <span>Total Allocated</span>
-              </div>
-            </div>
-
-            <div className="leave-stat-box">
-              <span className="leave-stat-dot orange-dot" />
-
-              <div>
-                <strong>{leaveUsed}</strong>
-                <span>Used Leaves</span>
-              </div>
-            </div>
-
-            <div className="leave-stat-box">
-              <span className="leave-stat-dot green-dot" />
-
-              <div>
-                <strong>{leaveAvailable}</strong>
-                <span>Available</span>
-              </div>
-            </div>
-
-          </div>
-
-          {/* CATEGORY BREAKDOWN */}
-
-          <div className="leave-category-heading">
-            <strong>Leave Breakdown</strong>
-            <span>Used days</span>
-          </div>
-
-          <div className="leave-category-list">
-
-            {leaveCategories.map((leave) => {
-              const percentage =
-                leave.total > 0
-                  ? (leave.used / leave.total) * 100
-                  : 0;
-
-              return (
-                <div
-                  className="leave-category-item"
-                  key={leave.name}
-                >
-
-                  <div className="leave-category-info">
-
-                    <div className="leave-category-name">
-                      <span
-                        className={`category-dot ${leave.className}`}
-                      />
-
-                      {leave.name}
-                    </div>
-
-                    <strong>
-                      {leave.used} {leave.used === 1 ? "day" : "days"}
-                    </strong>
-
-                  </div>
-
-                  <div className="leave-progress">
-                    <span
-                      style={{
-                        width: `${percentage}%`,
-                        background: leave.color,
-                      }}
-                    />
-                  </div>
-
-                </div>
-              );
-            })}
-
-          </div>
-
         </section>
 
       </div>
-
-      <section className="applied-leaves-panel">
-        <div className="applied-leaves-heading">
-          <div>
-            <h2>Applied Leave Requests</h2>
-            <p>Request counts from your employee leave records.</p>
-          </div>
-          <span>All requests</span>
-        </div>
-
-        <div className="applied-leaves-content">
-          <div className="applied-leave-cards">
-            {appliedLeaveCards.map(card => {
-              const Icon = card.icon;
-
-              return (
-                <div className="applied-leave-card" key={card.key}>
-                  <div className={`applied-leave-icon ${card.color}`}>
-                    <Icon size={16} />
-                  </div>
-                  <div>
-                    <strong>{card.value}</strong>
-                    <span>{card.title}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="applied-leaves-chart">
-            <h3>Requests by status</h3>
-            {applications.total > 0 ? (
-              <ReactECharts
-                option={appliedLeavesOption}
-                notMerge={true}
-                lazyUpdate={true}
-                style={{ width: "100%", height: "170px" }}
-              />
-            ) : (
-              <p className="applied-leaves-empty">No leave applications yet.</p>
-            )}
-          </div>
-        </div>
-      </section>
 
       {/* BOTTOM INFORMATION */}
 

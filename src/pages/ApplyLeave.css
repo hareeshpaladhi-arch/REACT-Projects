@@ -103,35 +103,65 @@
 }
 
 .leave-balance-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-  padding: 14px 16px;
-  background: #fff;
-  border: 1px solid #e9eaf2;
-  border-radius: 13px;
-  box-shadow: 0 3px 12px rgba(31, 35, 75, 0.035);
-  transition: 0.2s ease;
+  padding: 8px 14px;
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--balance-tint), transparent 58%),
+    #fff;
+  border: 1px solid rgba(115, 123, 153, 0.13);
+  border-radius: 15px;
+  box-shadow: 0 5px 18px rgba(34, 43, 76, 0.045);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.leave-balance-card:nth-child(1) {
+  --balance-accent: #7568e8;
+  --balance-tint: rgba(117, 104, 232, 0.11);
+}
+
+.leave-balance-card:nth-child(2) {
+  --balance-accent: #3987db;
+  --balance-tint: rgba(57, 135, 219, 0.1);
+}
+
+.leave-balance-card:nth-child(3) {
+  --balance-accent: #e99a3c;
+  --balance-tint: rgba(233, 154, 60, 0.12);
+}
+
+.leave-balance-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--balance-accent, #7568e8);
+  content: "";
 }
 
 .leave-balance-card:hover {
-  border-color: #d8d5f7;
-  box-shadow: 0 7px 18px rgba(31, 35, 75, 0.07);
   transform: translateY(-2px);
-}
-
-.leave-balance-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  box-shadow: 0 10px 24px rgba(34, 43, 76, 0.09);
 }
 
 .leave-balance-icon {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 10px;
+}
+
+.leave-balance-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .leave-balance-icon.purple,
@@ -158,89 +188,42 @@
   color: #32a779;
 }
 
-.leave-balance-label {
-  padding: 5px 9px;
-  border-radius: 20px;
-  background: #f3f2ff;
-  color: #6c60c9;
-  font-size: 10px;
-  font-weight: 700;
-}
-
 .leave-balance-numbers {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  margin-top: 11px;
+  margin-top: 0;
 }
 
 .leave-balance-numbers h2 {
   margin: 0;
   color: #282b48;
-  font-size: 25px;
+  font-size: 20px;
   line-height: 1.1;
   font-weight: 750;
 }
 
 .leave-balance-numbers span {
   color: #9698aa;
-  font-size: 11px;
-}
-
-.leave-balance-name {
-  margin: 5px 0 11px;
-  color: #676a82;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.leave-progress {
-  width: 100%;
-  height: 5px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: #f0f0f5;
-}
-
-.leave-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  transition: width 0.3s ease;
-}
-
-.leave-progress span.purple {
-  background: #7669dc;
-}
-
-.leave-progress span.blue {
-  background: #5595e8;
-}
-
-.leave-progress span.orange {
-  background: #eda35d;
-}
-
-.leave-progress span.green {
-  background: #3db88a;
-}
-
-.leave-balance-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  margin-top: 9px;
   font-size: 10px;
 }
 
-.leave-balance-footer span {
-  color: #9698aa;
+.leave-balance-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 0 0;
+  color: #676a82;
+  font-size: 10px;
+  font-weight: 600;
 }
 
-.leave-balance-footer strong {
-  color: #535670;
-  font-weight: 700;
+.leave-balance-name span {
+  flex-shrink: 0;
+  color: #9298a9;
+  font-size: 9px;
+  font-weight: 600;
 }
 
 /* Applications section */
@@ -252,10 +235,20 @@
   flex-direction: column;
   padding: 18px;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #e9eaf2;
-  border-radius: 14px;
-  box-shadow: 0 3px 12px rgba(31, 35, 75, 0.035);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(115, 123, 153, 0.14);
+  border-radius: 17px;
+  box-shadow:
+    0 8px 28px rgba(34, 43, 76, 0.055),
+    0 1px 3px rgba(34, 43, 76, 0.035);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.leave-application-card:hover {
+  border-color: rgba(117, 104, 232, 0.25);
+  box-shadow:
+    0 12px 32px rgba(34, 43, 76, 0.08),
+    0 1px 3px rgba(34, 43, 76, 0.035);
 }
 
 .leave-table-heading {
@@ -358,11 +351,13 @@
 /* Table */
 
 .leave-table-wrapper {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
+  max-height: none;
   overflow: auto;
-  border: 1px solid #eff0f5;
-  border-radius: 9px;
+  border: 1px solid #e4e6f0;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 3px rgba(39, 45, 88, 0.035);
 }
 
 .leave-table {
@@ -389,6 +384,7 @@
 }
 
 .leave-table td {
+  height: 42px;
   padding: 13px;
   color: #64677e;
   font-size: 11px;
@@ -925,35 +921,18 @@
 
 .leave-balance-card {
   min-width: 0;
-  padding: 10px 13px;
-  border-radius: 11px;
+  padding: 8px 14px;
+  border-radius: 17px;
+  box-shadow: 0 8px 24px rgba(39, 45, 88, 0.085);
 }
 
 .leave-balance-icon {
-  width: 29px;
-  height: 29px;
-}
-
-.leave-balance-numbers {
-  margin-top: 7px;
+  width: 30px;
+  height: 30px;
 }
 
 .leave-balance-numbers h2 {
-  font-size: 21px;
-}
-
-.leave-balance-name {
-  margin: 3px 0 8px;
-  font-size: 11px;
-}
-
-.leave-progress {
-  height: 4px;
-}
-
-.leave-balance-footer {
-  margin-top: 7px;
-  font-size: 9px;
+  font-size: 20px;
 }
 
 /* Increase application grid height */
@@ -962,7 +941,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 12px;
   overflow: hidden;
 }
 
@@ -971,24 +950,26 @@
 }
 
 .leave-toolbar {
-  margin: 12px 0;
+  margin: 8px 0;
   flex-shrink: 0;
 }
 
 .leave-table-wrapper {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
+  max-height: none;
   overflow: auto;
 }
 
-/* Compact table rows to fit 5+ rows */
+/* Keep five rows visible before the table scrolls. */
 .leave-table th {
-  padding: 11px 12px;
+  padding: 10px 12px;
   font-size: 10px;
 }
 
 .leave-table td {
-  padding: 12px;
+  height: 42px;
+  padding: 8px 10px;
   font-size: 11px;
 }
 
@@ -998,8 +979,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 13px;
-  padding: 18px 22px;
+  gap: 10px;
+  padding: 14px 22px;
   overflow: hidden;
 }
 
@@ -1020,5 +1001,9 @@
 @media (max-width: 560px) {
   .leave-balance-grid {
     grid-template-columns: 1fr;
+  }
+
+  .leave-application-card {
+    padding: 13px;
   }
 }

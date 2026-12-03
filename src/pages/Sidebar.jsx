@@ -393,22 +393,26 @@ export default function Sidebar({
           {menuItems
             .filter(item => item.name !== "Approvals" || isAdmin)
             .map((item) => {
-            const Icon = item.icon;
+              const Icon = item.icon;
+              const menuName =
+                isAdmin && item.name === "Dashboard"
+                  ? "Admin Dashboard"
+                  : item.name;
 
-            return (
-              <button
-                key={item.name}
-                type="button"
-                className={`sidebar-item ${
-                  activeMenu === item.name ? "active" : ""
-                }`}
-                onClick={() => onMenuClick?.(item.name)}
-              >
-                <Icon size={19} />
-                <span>{item.name}</span>
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  className={`sidebar-item ${
+                    activeMenu === item.name ? "active" : ""
+                  }`}
+                  onClick={() => onMenuClick?.(item.name)}
+                >
+                  <Icon size={19} />
+                  <span>{menuName}</span>
+                </button>
+              );
+            })}
         </nav>
 
         {/* SIDEBAR BOTTOM */}

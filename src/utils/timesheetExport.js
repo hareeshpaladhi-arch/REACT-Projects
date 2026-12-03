@@ -44,10 +44,10 @@ function escapeXml(value) {
     .replace(/'/g, "&apos;");
 }
 
-export function createExcelFile(rows) {
+export function createExcelFile(rows, columns = exportColumns, sheetName = "Timesheets") {
   const tableRows = [
-    exportColumns.map(([header]) => header),
-    ...rows.map(row => exportColumns.map(([header]) => row[header]))
+    columns.map(([header]) => header),
+    ...rows.map(row => columns.map(([header]) => row[header]))
   ];
   const sheetData = tableRows.map((row, rowIndex) => {
     const cells = row.map((value, columnIndex) => {
@@ -82,7 +82,7 @@ export function createExcelFile(rows) {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="Timesheets" sheetId="1" r:id="rId1"/></sheets></workbook>'
+      `<sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`
     ),
     "xl/_rels/workbook.xml.rels": strToU8(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
