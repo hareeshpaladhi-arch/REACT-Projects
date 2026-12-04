@@ -8,9 +8,10 @@
   flex-direction: column;
   gap: 18px;
   overflow: hidden;
-  background: #f6f7fb;
-  color: #252943;
-  font-family: Inter, "Segoe UI", sans-serif;
+  background: var(--app-page-background);
+  color: var(--app-body-color);
+  font-family: var(--app-font-family);
+  font-size: var(--app-body-font-size);
 }
 
 /* Header */
@@ -34,16 +35,16 @@
 
 .leave-page-header h1 {
   margin: 0;
-  color: #242743;
-  font-size: 25px;
-  font-weight: 750;
-  letter-spacing: -0.6px;
+  color: var(--app-heading-color);
+  font-size: var(--app-page-title-size);
+  font-weight: var(--app-page-title-weight);
+  letter-spacing: -0.5px;
 }
 
 .leave-page-header p {
   margin: 5px 0 0;
-  color: #85889e;
-  font-size: 12px;
+  color: var(--app-muted-color);
+  font-size: var(--app-body-font-size);
 }
 
 .leave-page-status,
@@ -420,7 +421,54 @@
   overflow: hidden;
   color: #6259c5;
   font-size: 10px;
+}
+
+.leave-document-preview-trigger {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.leave-document-preview-trigger:hover {
+  color: #4338a8;
+}
+
+.leave-document-preview-trigger:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.leave-document-filename {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leave-pdf-symbol {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  color: #d34b5b;
+  line-height: 1;
+}
+
+.leave-pdf-symbol small {
+  color: inherit;
+  font-size: 7px;
+  font-weight: 800;
+}
+
+.leave-image-symbol {
+  flex: 0 0 auto;
+  color: #528b68;
 }
 
 .leave-no-action {
@@ -485,6 +533,15 @@
 
 .leave-edit-action:hover {
   background: #e3e0ff;
+}
+
+.leave-view-action {
+  background: var(--app-accent-soft, #f0efff);
+  color: var(--app-accent-color, #6c61d0);
+}
+
+.leave-view-action:hover {
+  filter: brightness(0.96);
 }
 
 .leave-delete-action {
@@ -600,6 +657,63 @@
   background: #eaeaf2;
 }
 
+.leave-view-modal {
+  max-width: 540px;
+}
+
+.leave-view-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.leave-view-details > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.leave-view-details > .full {
+  grid-column: 1 / -1;
+}
+
+.leave-view-details label {
+  color: var(--app-muted-color, #8990a3);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.leave-view-details strong {
+  color: var(--app-heading-color, #292e46);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.leave-view-document {
+  width: fit-content;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 1px solid var(--app-border-color, #e5e9f2);
+  border-radius: 7px;
+  background: var(--app-accent-soft, #efedff);
+  color: var(--app-accent-color, #6262d4);
+  cursor: pointer;
+  font: inherit;
+}
+
+.leave-view-document span {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Form */
 
 .leave-form-grid {
@@ -671,6 +785,24 @@
   cursor: pointer;
 }
 
+.leave-upload-preview {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.leave-upload-preview img {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #e5e6ee;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
 .leave-upload span {
   min-width: 0;
   overflow: hidden;
@@ -679,6 +811,13 @@
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.leave-upload .leave-pdf-symbol {
+  overflow: visible;
+  color: #d34b5b;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .leave-upload input {
@@ -861,7 +1000,7 @@
   }
 
   .leave-page-header h1 {
-    font-size: 22px;
+    font-size: var(--app-page-title-size);
   }
 
   .leave-page-header .leave-primary-btn {
@@ -892,6 +1031,14 @@
 
   .leave-form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .leave-view-details {
+    grid-template-columns: 1fr;
+  }
+
+  .leave-view-details > .full {
+    grid-column: auto;
   }
 
   .leave-form-group.full {

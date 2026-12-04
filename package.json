@@ -16,6 +16,8 @@
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.1.0",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.80.0",
     "mysql2": "^3.25.0",

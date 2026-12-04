@@ -43,6 +43,20 @@ router.get("/", requireAuth, async (request, response) => {
   }
 });
 
+router.delete("/read", requireAuth, async (request, response) => {
+  try {
+    const [result] = await pool.execute(
+      `DELETE FROM notifications
+       WHERE employee_id = ? AND is_read = 1`,
+      [request.auth.employeeId]
+    );
+    response.json({ deletedCount: result.affectedRows });
+  } catch (error) {
+    console.error("Notification clear error:", error);
+    response.status(500).json({ message: "Unable to clear read notifications." });
+  }
+});
+
 router.patch("/read-all", requireAuth, async (request, response) => {
   try {
     const [result] = await pool.execute(

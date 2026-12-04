@@ -1,7 +1,7 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { apiUrl } from "../utils/api.js";
+import { useLocation } from "react-router-dom";
+import { apiFetch, apiUrl } from "../utils/api.js";
 import "./Login.css";
 
 // Icons
@@ -42,7 +42,7 @@ function ArrowIcon() {
 }
 
 export default function Login() {
-  const navigate = useNavigate();
+  const location = useLocation();
 
   const [email, setEmail] = useState(
     localStorage.getItem("rememberedEmail") || ""
@@ -55,7 +55,11 @@ export default function Login() {
     !!localStorage.getItem("rememberedEmail")
   );
 
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    location.state?.sessionExpired
+      ? "Your session expired. Please sign in again."
+      : ""
+  );
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (event) => {
@@ -70,7 +74,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await fetch(apiUrl("/auth/login"), {
+      const response = await apiFetch(apiUrl("/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password })
@@ -102,10 +106,10 @@ export default function Login() {
       localStorage.setItem("authToken", result.token);
       if (result.mustChangePassword) {
         localStorage.setItem("mustChangePassword", "true");
-        navigate("/change-password", { replace: true });
+        window.location.replace("/change-password");
       } else {
         localStorage.removeItem("mustChangePassword");
-        navigate("/dashboard", { replace: true });
+        window.location.replace("/dashboard");
       }
     } catch (loginError) {
       setError(

@@ -1,9 +1,16 @@
 import express from "express";
+import { Buffer } from "node:buffer";
 import requireAuth from "../middleware/requireAuth.js";
 import { pool } from "../db.js";
 import { createNotifications } from "../services/notifications.js";
 
 const router = express.Router();
+const MAX_LEAVE_DOCUMENT_BYTES = 1024 * 1024;
+const leaveDocumentTypes = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+]);
 
 const selectLeave = `
   SELECT id,
@@ -79,6 +86,8 @@ function validateLeave(body) {
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
   const attachment =
     typeof body.attachment === "string" ? body.attachment.trim() : "";
+  const attachmentData =
+    typeof body.attachmentData === "string" ? body.attachmentData : "";
 
   if (!leaveTypes.has(type)) {
     return { error: "Select a valid leave type." };
@@ -92,6 +101,34 @@ function validateLeave(body) {
   if (attachment.length > 255) {
     return { error: "The document filename must be 255 characters or fewer." };
   }
+  if (attachmentData) {
+    const dataMatch = attachmentData.match(
+      /^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/]+={0,2})$/
+    );
+    if (!attachment || !dataMatch || dataMatch[2].length % 4 !== 0) {
+      return { error: "The uploaded document is invalid." };
+    }
+
+    const mimeType = dataMatch[1];
+    const extension = attachment.split(".").pop()?.toLowerCase();
+    const validExtension =
+      (mimeType === "application/pdf" && extension === "pdf") ||
+      (mimeType === "image/jpeg" && ["jpg", "jpeg"].includes(extension)) ||
+      (mimeType === "image/png" && extension === "png");
+    const padding = dataMatch[2].endsWith("==")
+      ? 2
+      : dataMatch[2].endsWith("=")
+        ? 1
+        : 0;
+    const byteLength = (dataMatch[2].length / 4) * 3 - padding;
+
+    if (!leaveDocumentTypes.has(mimeType) || !validExtension) {
+      return { error: "The document type must match its PDF, JPG, or PNG filename." };
+    }
+    if (byteLength <= 0 || byteLength > MAX_LEAVE_DOCUMENT_BYTES) {
+      return { error: "Leave documents must be 1 MB or smaller." };
+    }
+  }
 
   const days = calculateLeaveDays(from, to);
   if (days <= 0) {
@@ -99,7 +136,15 @@ function validateLeave(body) {
   }
 
   return {
-    value: { type, from, to, reason, attachment: attachment || null, days },
+    value: {
+      type,
+      from,
+      to,
+      reason,
+      attachment: attachment || null,
+      attachmentData: attachmentData || null,
+      days,
+    },
   };
 }
 
@@ -259,6 +304,74 @@ router.get("/", requireAuth, async (request, response) => {
   }
 });
 
+router.get("/:id/document", requireAuth, async (request, response) => {
+  if (!/^\d+$/.test(request.params.id)) {
+    return response.status(400).json({ message: "Invalid leave request ID" });
+  }
+
+  try {
+    const [employees] = await pool.execute(
+      `SELECT employee_id, email, role
+       FROM employees
+       WHERE employee_id = ?
+       LIMIT 1`,
+      [request.auth.employeeId]
+    );
+    if (employees.length === 0) {
+      return response.status(404).json({ message: "Employee not found" });
+    }
+
+    const employee = employees[0];
+    const [rows] = await pool.execute(
+      `SELECT employee_username, task_document, task_document_data
+       FROM employee_leave
+       WHERE id = ?
+       LIMIT 1`,
+      [request.params.id]
+    );
+    if (rows.length === 0) {
+      return response.status(404).json({ message: "Leave request not found" });
+    }
+
+    const isAdmin = String(employee.role || "").toUpperCase() === "ADMIN";
+    const isOwner =
+      String(rows[0].employee_username).toLowerCase() ===
+        String(employee.email || "").toLowerCase() ||
+      String(rows[0].employee_username) === String(employee.employee_id);
+    if (!isAdmin && !isOwner) {
+      return response.status(403).json({ message: "Access denied" });
+    }
+    if (!rows[0].task_document_data) {
+      return response.status(404).json({
+        message:
+          "This older request saved only the filename, not the file. Re-upload the document to preview it.",
+      });
+    }
+
+    const match = rows[0].task_document_data.match(
+      /^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/]+={0,2})$/
+    );
+    if (!match) {
+      console.error(`Invalid saved leave document data for request ${request.params.id}`);
+      return response.status(500).json({ message: "Unable to load this document" });
+    }
+
+    const content = Buffer.from(match[2], "base64");
+    const safeFileName = String(rows[0].task_document || "leave-document")
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(0, 255);
+    response.setHeader("Content-Type", match[1]);
+    response.setHeader("Content-Length", content.length);
+    response.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
+    response.setHeader("Cache-Control", "private, no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.send(content);
+  } catch (error) {
+    console.error("Leave document load error:", error);
+    response.status(500).json({ message: "Unable to load this document" });
+  }
+});
+
 router.post("/", requireAuth, async (request, response) => {
   const validation = validateLeave(request.body || {});
   if (validation.error) {
@@ -302,8 +415,8 @@ router.post("/", requireAuth, async (request, response) => {
     const [result] = await connection.execute(
       `INSERT INTO employee_leave
         (employee_username, leave_type, from_date, to_date,
-         total_days, reason, task_document, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', CURRENT_TIMESTAMP)`,
+         total_days, reason, task_document, task_document_data, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', CURRENT_TIMESTAMP)`,
       [
         employee.email,
         entry.type,
@@ -312,6 +425,7 @@ router.post("/", requireAuth, async (request, response) => {
         entry.days,
         entry.reason,
         entry.attachment,
+        entry.attachmentData,
       ]
     );
     const [rows] = await connection.execute(
@@ -414,10 +528,18 @@ router.put("/:id", requireAuth, async (request, response) => {
     const entry = validation.value;
     await connection.execute(
       `UPDATE employee_leave
-       SET leave_type = ?, from_date = ?, to_date = ?, total_days = ?,
+       SET task_document_data = CASE
+             WHEN ? IS NOT NULL THEN ?
+             WHEN task_document <=> ? THEN task_document_data
+             ELSE NULL
+           END,
+           leave_type = ?, from_date = ?, to_date = ?, total_days = ?,
            reason = ?, task_document = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND employee_username IN (?, ?, ?)`,
       [
+        entry.attachmentData,
+        entry.attachmentData,
+        entry.attachment,
         entry.type,
         entry.from,
         entry.to,
@@ -510,11 +632,28 @@ router.delete("/:id", requireAuth, async (request, response) => {
 
     const [result] = await pool.execute(
       `DELETE FROM employee_leave
-       WHERE id = ? AND employee_username IN (?, ?, ?)`,
+       WHERE id = ?
+         AND employee_username IN (?, ?, ?)
+         AND UPPER(COALESCE(status, 'PENDING')) <> 'APPROVED'`,
       [request.params.id, ...getEmployeeKeys(employees[0])]
     );
 
     if (result.affectedRows === 0) {
+      const [approvedRows] = await pool.execute(
+        `SELECT id
+         FROM employee_leave
+         WHERE id = ?
+           AND employee_username IN (?, ?, ?)
+           AND UPPER(COALESCE(status, 'PENDING')) = 'APPROVED'
+         LIMIT 1`,
+        [request.params.id, ...getEmployeeKeys(employees[0])]
+      );
+      if (approvedRows.length > 0) {
+        return response.status(409).json({
+          message: "Approved leave requests cannot be removed.",
+        });
+      }
+
       return response.status(404).json({ message: "Leave record not found" });
     }
 

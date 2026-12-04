@@ -1,18 +1,20 @@
 import bcrypt from "bcrypt";
 import express from "express";
-import jwt from "jsonwebtoken";
-import process from "node:process";
+import { Buffer } from "node:buffer";
 import { pool } from "../db.js";
+import { createSessionToken } from "../sessionTokens.js";
 import requireAuth, {
   requirePasswordChangeAuth,
 } from "../middleware/requireAuth.js";
 
 const router = express.Router();
+const PROFILE_IMAGE_MAX_BYTES = 1024 * 1024;
+const MAX_BCRYPT_PASSWORD_BYTES = 72;
 
 const profileQuery = `SELECT employee_id, employee_name, email, department,
                              designation,
                              DATE_FORMAT(joining_date, '%Y-%m-%d') AS joining_date,
-                             role
+                             role, profile_image
                       FROM employees
                       WHERE employee_id = ?
                       LIMIT 1`;
@@ -26,6 +28,7 @@ function mapEmployeeProfile(employee) {
     designation: employee.designation || "",
     joiningDate: employee.joining_date || "",
     role: employee.role || "",
+    profileImage: employee.profile_image || "",
   };
 }
 
@@ -57,11 +60,47 @@ function validateProfile(body) {
     }
   }
 
+  const profileImageProvided = Object.prototype.hasOwnProperty.call(
+    body,
+    "profileImage"
+  );
+  let profileImage = null;
+  if (
+    profileImageProvided &&
+    body.profileImage !== null &&
+    body.profileImage !== ""
+  ) {
+    if (typeof body.profileImage !== "string") {
+      return { error: "Choose a valid profile image." };
+    }
+
+    const imageMatch = body.profileImage.match(
+      /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/
+    );
+    if (!imageMatch || imageMatch[1].length % 4 !== 0) {
+      return { error: "Profile images must be JPG, PNG, or WebP." };
+    }
+
+    const base64 = imageMatch[1];
+    const paddingBytes = base64.endsWith("==")
+      ? 2
+      : base64.endsWith("=")
+        ? 1
+        : 0;
+    const imageBytes = Math.floor(base64.length * 3 / 4) - paddingBytes;
+    if (imageBytes > PROFILE_IMAGE_MAX_BYTES) {
+      return { error: "Profile images must be 1 MB or smaller." };
+    }
+    profileImage = body.profileImage;
+  }
+
   return {
     value: {
       department: department || null,
       designation: designation || null,
       joiningDate: joiningDate || null,
+      profileImage,
+      profileImageProvided,
     },
   };
 }
@@ -89,17 +128,32 @@ router.put("/profile", requireAuth, async (request, response) => {
   const profile = validation.value;
 
   try {
-    await pool.execute(
-      `UPDATE employees
-       SET department = ?, designation = ?, joining_date = ?
-       WHERE employee_id = ?`,
-      [
-        profile.department,
-        profile.designation,
-        profile.joiningDate,
-        request.auth.employeeId,
-      ]
-    );
+    if (profile.profileImageProvided) {
+      await pool.execute(
+        `UPDATE employees
+         SET department = ?, designation = ?, joining_date = ?, profile_image = ?
+         WHERE employee_id = ?`,
+        [
+          profile.department,
+          profile.designation,
+          profile.joiningDate,
+          profile.profileImage,
+          request.auth.employeeId,
+        ]
+      );
+    } else {
+      await pool.execute(
+        `UPDATE employees
+         SET department = ?, designation = ?, joining_date = ?
+         WHERE employee_id = ?`,
+        [
+          profile.department,
+          profile.designation,
+          profile.joiningDate,
+          request.auth.employeeId,
+        ]
+      );
+    }
 
     const [rows] = await pool.execute(profileQuery, [request.auth.employeeId]);
     if (rows.length === 0) {
@@ -119,11 +173,79 @@ router.put("/profile", requireAuth, async (request, response) => {
   }
 });
 
+router.post("/update-password", requireAuth, async (request, response) => {
+  const { currentPassword, newPassword } = request.body || {};
+  if (
+    typeof currentPassword !== "string" ||
+    currentPassword.length === 0 ||
+    Buffer.byteLength(currentPassword) > MAX_BCRYPT_PASSWORD_BYTES
+  ) {
+    return response.status(400).json({ message: "Enter your current password." });
+  }
+  if (
+    typeof newPassword !== "string" ||
+    newPassword.length < 12 ||
+    Buffer.byteLength(newPassword) > MAX_BCRYPT_PASSWORD_BYTES
+  ) {
+    return response.status(400).json({
+      message: "Your new password must be at least 12 characters and no more than 72 bytes.",
+    });
+  }
+
+  try {
+    const [rows] = await pool.execute(
+      "SELECT password FROM employees WHERE employee_id = ? LIMIT 1",
+      [request.auth.employeeId]
+    );
+    if (rows.length === 0) {
+      return response.status(404).json({ message: "Employee not found." });
+    }
+    if (!(await bcrypt.compare(currentPassword, rows[0].password))) {
+      return response.status(400).json({ message: "Current password is incorrect." });
+    }
+    if (await bcrypt.compare(newPassword, rows[0].password)) {
+      return response.status(400).json({
+        message: "Choose a new password different from your current password.",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute(
+        "UPDATE employees SET password = ? WHERE employee_id = ?",
+        [hashedPassword, request.auth.employeeId]
+      );
+      await connection.execute(
+        `UPDATE employee_sessions
+         SET revoked_at = UTC_TIMESTAMP()
+         WHERE employee_id = ? AND session_id <> ? AND revoked_at IS NULL`,
+        [String(request.auth.employeeId), request.auth.sid]
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    return response.json({ message: "Password changed successfully." });
+  } catch (error) {
+    console.error("Password update error:", error);
+    return response.status(500).json({ message: "Unable to change password." });
+  }
+});
+
 router.post("/change-password", requirePasswordChangeAuth, async (request, response) => {
   const { newPassword } = request.body || {};
-  if (typeof newPassword !== "string" || newPassword.length < 12) {
+  if (
+    typeof newPassword !== "string" ||
+    newPassword.length < 12 ||
+    Buffer.byteLength(newPassword) > MAX_BCRYPT_PASSWORD_BYTES
+  ) {
     return response.status(400).json({
-      message: "Your new password must be at least 12 characters long."
+      message: "Your new password must be at least 12 characters and no more than 72 bytes."
     });
   }
 
@@ -149,12 +271,31 @@ router.post("/change-password", requirePasswordChangeAuth, async (request, respo
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 12);
-    const [result] = await pool.execute(
-      `UPDATE employees
-       SET password = ?, must_change_password = 0
-       WHERE employee_id = ? AND must_change_password = 1`,
-      [hashedPassword, request.auth.employeeId]
-    );
+    const connection = await pool.getConnection();
+    let result;
+    try {
+      await connection.beginTransaction();
+      [result] = await connection.execute(
+        `UPDATE employees
+         SET password = ?, must_change_password = 0
+         WHERE employee_id = ? AND must_change_password = 1`,
+        [hashedPassword, request.auth.employeeId]
+      );
+      if (result.affectedRows === 1) {
+        await connection.execute(
+          `UPDATE employee_sessions
+           SET revoked_at = UTC_TIMESTAMP()
+           WHERE employee_id = ? AND revoked_at IS NULL`,
+          [String(request.auth.employeeId)]
+        );
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
     if (result.affectedRows !== 1) {
       return response.status(409).json({
@@ -163,14 +304,9 @@ router.post("/change-password", requirePasswordChangeAuth, async (request, respo
     }
 
     const employee = rows[0];
-    const token = jwt.sign(
-      {
-        employeeId: employee.employee_id,
-        email: employee.email,
-        role: employee.role
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "8h" }
+    const token = await createSessionToken(
+      employee,
+      request.get("user-agent")
     );
 
     return response.json({ message: "Password changed successfully.", token });
@@ -185,19 +321,39 @@ router.post("/change-password", requirePasswordChangeAuth, async (request, respo
 // LOGIN API
 router.post("/login", async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const body =
+      req.body && typeof req.body === "object" && !Array.isArray(req.body)
+        ? req.body
+        : {};
+    const { email, password } = body;
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({
         message: "Email and password are required"
+      });
+    }
+    if (
+      email.trim().length > 254 ||
+      Buffer.byteLength(password) > MAX_BCRYPT_PASSWORD_BYTES
+    ) {
+      return res.status(400).json({
+        message: "Email or password is not valid."
       });
     }
 
     // Find employee from database
     const [rows] = await pool.execute(
-      `SELECT *
+      `SELECT employee_id, employee_name, email, password, department,
+              designation, role, joining_date, annual_leave, sick_leave,
+              casual_leave, must_change_password
        FROM employees
-       WHERE email = ?`,
+       WHERE email = ?
+       LIMIT 1`,
       [email.trim().toLowerCase()]
     );
 
@@ -223,17 +379,10 @@ router.post("/login", async (req, res) => {
     }
 
     // Generate JWT
-    const token = jwt.sign(
-      {
-        employeeId: employee.employee_id,
-        email: employee.email,
-        role: employee.role,
-        ...(mustChangePassword ? { mustChangePassword: true } : {})
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: "8h"
-      }
+    const token = await createSessionToken(
+      employee,
+      req.get("user-agent"),
+      mustChangePassword ? { mustChangePassword: true } : {}
     );
 
     // Return employee information

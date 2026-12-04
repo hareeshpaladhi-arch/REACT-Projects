@@ -11,7 +11,7 @@ import {
   CalendarCheck,
 } from "lucide-react";
 
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
 import "./Dashboard.css";
 
 const summaryCardTemplates = [
@@ -41,7 +41,7 @@ const summaryCardTemplates = [
   },
 ];
 
-const createTimesheetOption = (hoursByPeriod, view) => {
+const createTimesheetOption = (hoursByPeriod, view, isDark) => {
   const maxHours = Math.max(
     ...hoursByPeriod.map(item => Number(item.hours) || 0),
     0
@@ -53,9 +53,11 @@ const createTimesheetOption = (hoursByPeriod, view) => {
   );
 
   return {
+    backgroundColor: isDark ? "#202838" : "transparent",
     tooltip: {
       trigger: "axis",
-      backgroundColor: "#20243A",
+      backgroundColor: isDark ? "#141a27" : "#20243A",
+      borderColor: isDark ? "#354155" : "#20243A",
       borderWidth: 0,
       padding: 10,
       textStyle: {
@@ -85,7 +87,7 @@ const createTimesheetOption = (hoursByPeriod, view) => {
       axisTick: { show: false },
       axisLine: { show: false },
       axisLabel: {
-        color: "#9298AA",
+        color: isDark ? "#b1bdce" : "#9298AA",
         fontSize: 10,
         margin: 13,
         interval: view === "day"
@@ -103,12 +105,12 @@ const createTimesheetOption = (hoursByPeriod, view) => {
       axisTick: { show: false },
       axisLine: { show: false },
       axisLabel: {
-        color: "#A0A5B5",
+        color: isDark ? "#a3afc0" : "#A0A5B5",
         fontSize: 10,
       },
       splitLine: {
         lineStyle: {
-          color: "#ECEEF4",
+          color: isDark ? "#354155" : "#ECEEF4",
           type: "dashed",
         },
       },
@@ -121,7 +123,7 @@ const createTimesheetOption = (hoursByPeriod, view) => {
         barWidth: view === "day" ? "52%" : "38%",
         showBackground: true,
         backgroundStyle: {
-          color: "#F2F1FC",
+          color: isDark ? "#293346" : "#F2F1FC",
           borderRadius: [7, 7, 0, 0],
         },
         itemStyle: {
@@ -138,9 +140,13 @@ const createTimesheetOption = (hoursByPeriod, view) => {
   };
 };
 
-const createLeaveApplicationsOption = (applications, view) => ({
+const createLeaveApplicationsOption = (applications, view, isDark) => ({
+  backgroundColor: isDark ? "#202838" : "transparent",
   tooltip: {
     trigger: "axis",
+    backgroundColor: isDark ? "#141a27" : "#ffffff",
+    borderColor: isDark ? "#354155" : "#e5e9f2",
+    textStyle: { color: isDark ? "#f0f3f9" : "#30364f" },
     formatter: params => {
       const item = applications[params[0].dataIndex];
       const label = view === "day" ? item.date : item.year;
@@ -162,7 +168,7 @@ const createLeaveApplicationsOption = (applications, view) => ({
     axisTick: { show: false },
     axisLine: { show: false },
     axisLabel: {
-      color: "#9298AA",
+      color: isDark ? "#b1bdce" : "#9298AA",
       fontSize: 10,
       interval: view === "day" ? Math.max(0, Math.ceil(applications.length / 10) - 1) : 0,
     },
@@ -172,10 +178,10 @@ const createLeaveApplicationsOption = (applications, view) => ({
     minInterval: 1,
     axisTick: { show: false },
     axisLine: { show: false },
-    axisLabel: { color: "#A0A5B5", fontSize: 9 },
+    axisLabel: { color: isDark ? "#a3afc0" : "#A0A5B5", fontSize: 9 },
     splitLine: {
       lineStyle: {
-        color: "#ECEEF4",
+        color: isDark ? "#354155" : "#ECEEF4",
         type: "dashed",
       },
     },
@@ -193,7 +199,7 @@ const createLeaveApplicationsOption = (applications, view) => ({
   ],
 });
 
-export default function Dashboard() {
+export default function Dashboard({ isDark = false }) {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -210,7 +216,7 @@ export default function Dashboard() {
           throw new Error("Please sign in again to load your dashboard.");
         }
 
-        const response = await fetch(apiUrl("/dashboard"), {
+        const response = await authenticatedFetch(apiUrl("/dashboard"), {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
@@ -271,6 +277,28 @@ export default function Dashboard() {
   };
   const totalHours = Number(timesheet.weeklyHours) || 0;
   const averageDailyHours = Number(timesheet.averageDailyHours) || 0;
+  const weeklyDays = timesheet.days || [];
+  const activeWorkDays = weeklyDays.filter(
+    day => Number(day.hours) > 0
+  ).length;
+  const peakWorkDay = weeklyDays.reduce((peak, day) => (
+    Number(day.hours) > Number(peak?.hours || 0) ? day : peak
+  ), null);
+  const maxDayHours = Math.max(
+    1,
+    ...weeklyDays.map(day => Number(day.hours) || 0)
+  );
+  const weeklyTarget = 40;
+  const weeklyTargetProgress = Math.min(
+    100,
+    (totalHours / weeklyTarget) * 100
+  );
+  const weeklyTargetDelta = Number((totalHours - weeklyTarget).toFixed(1));
+  const weeklyTargetInsight = weeklyTargetDelta === 0
+    ? "Weekly target reached"
+    : weeklyTargetDelta > 0
+      ? `${weeklyTargetDelta.toFixed(1)} hrs above your weekly target`
+      : `${Math.abs(weeklyTargetDelta).toFixed(1)} hrs to your weekly target`;
   const hoursByPeriod =
     timesheetChartView === "day"
       ? timesheet.byDay || []
@@ -281,6 +309,21 @@ export default function Dashboard() {
   );
   const leaveUsed = Number(leave.used) || 0;
   const leaveAvailable = Number(leave.available) || 0;
+  const leaveCategories = leave.categories || [];
+  const leaveTotalAllocated = Number(leave.totalAllocated) ||
+    leaveCategories.reduce(
+      (total, category) => total + (Number(category.total) || 0),
+      0
+    );
+  const leaveUsagePercentage = leaveTotalAllocated
+    ? Math.min(100, (leaveUsed / leaveTotalAllocated) * 100)
+    : 0;
+  const applicationStatuses = [
+    { name: "Pending", value: Number(applications.pending) || 0 },
+    { name: "Approved", value: Number(applications.approved) || 0 },
+    { name: "Rejected", value: Number(applications.rejected) || 0 },
+    { name: "Cancelled", value: Number(applications.cancelled) || 0 },
+  ];
   const applicationTimeline =
     leaveChartView === "day"
       ? applications.byDay || []
@@ -291,16 +334,13 @@ export default function Dashboard() {
   );
   const applicationsOption = createLeaveApplicationsOption(
     applicationTimeline,
-    leaveChartView
+    leaveChartView,
+    isDark
   );
   const timesheetOption = createTimesheetOption(
     hoursByPeriod,
-    timesheetChartView
-  );
-  const weeklyTarget = 40;
-  const weeklyTargetPercentage = Math.min(
-    100,
-    (totalHours / weeklyTarget) * 100
+    timesheetChartView,
+    isDark
   );
   const summaryCards = summaryCardTemplates.map((card, index) => {
     const values = [
@@ -345,7 +385,7 @@ export default function Dashboard() {
           <h1>Dashboard</h1>
 
           <p>
-            Welcome back! Here's your work and leave summary.
+            Review your work patterns, leave balance, and request activity.
           </p>
         </div>
 
@@ -403,9 +443,9 @@ export default function Dashboard() {
 
       <div className="dashboard-section-heading">
         <div>
-          <h2>Work Analytics</h2>
+          <h2>Time &amp; Leave Analysis</h2>
           <p>
-            Track your productivity and leave utilization.
+            Weekly effort, monthly trends, leave usage, and request outcomes.
           </p>
         </div>
       </div>
@@ -501,6 +541,67 @@ export default function Dashboard() {
             )}
           </div>
 
+          <div className="workweek-analysis">
+            <div className="analysis-subheading">
+              <div>
+                <h3>This week</h3>
+                <span>{activeWorkDays} of 7 days logged</span>
+              </div>
+              <strong>{totalHours.toFixed(1)} / {weeklyTarget} hrs</strong>
+            </div>
+
+            <div
+              className="weekly-target-track"
+              role="progressbar"
+              aria-label="Weekly work target"
+              aria-valuemin={0}
+              aria-valuemax={weeklyTarget}
+              aria-valuenow={Math.min(totalHours, weeklyTarget)}
+            >
+              <span style={{ width: `${weeklyTargetProgress}%` }} />
+            </div>
+
+            <p className="weekly-target-insight">{weeklyTargetInsight}</p>
+
+            <div className="weekday-analysis">
+              {weeklyDays.map(day => {
+                const hours = Number(day.hours) || 0;
+                const barHeight = hours
+                  ? Math.max(10, (hours / maxDayHours) * 100)
+                  : 0;
+
+                return (
+                  <div
+                    className="weekday-analysis-item"
+                    key={day.date || day.day}
+                    title={`${day.day}: ${hours.toFixed(1)} hours${day.date ? ` on ${day.date}` : ""}`}
+                  >
+                    <strong>{hours.toFixed(1)}h</strong>
+                    <div className="weekday-analysis-track">
+                      <span style={{ height: `${barHeight}%` }} />
+                    </div>
+                    <span>{day.day}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="workweek-insights">
+              <div>
+                <span>Peak day</span>
+                <strong>
+                  {peakWorkDay && Number(peakWorkDay.hours) > 0
+                    ? `${peakWorkDay.day} · ${Number(peakWorkDay.hours).toFixed(1)}h`
+                    : "No hours yet"}
+                </strong>
+              </div>
+              <div>
+                <span>Daily average</span>
+                <strong>{averageDailyHours.toFixed(1)} hrs</strong>
+              </div>
+            </div>
+          </div>
+
         </section>
 
         {/* LEAVE OVERVIEW */}
@@ -563,6 +664,84 @@ export default function Dashboard() {
             </span>
           </div>
 
+          <div className="leave-analysis-summary">
+            <div className="leave-analysis-total">
+              <div className="leave-usage-heading">
+                <span>Leave utilization</span>
+                <strong>{Math.round(leaveUsagePercentage)}%</strong>
+              </div>
+              <div
+                className="leave-usage-track"
+                role="progressbar"
+                aria-label="Leave balance used"
+                aria-valuemin={0}
+                aria-valuemax={Math.max(1, leaveTotalAllocated)}
+                aria-valuenow={Math.min(leaveUsed, leaveTotalAllocated)}
+              >
+                <span style={{ width: `${leaveUsagePercentage}%` }} />
+              </div>
+              <p>
+                {leaveUsed} of {leaveTotalAllocated} allocated days used ·{" "}
+                {leaveAvailable} days remaining
+              </p>
+            </div>
+
+            <div className="leave-category-analysis">
+              {leaveCategories.map(category => {
+                const total = Number(category.total) || 0;
+                const used = Number(category.used) || 0;
+                const available = Number(category.available) || 0;
+                const utilization = total
+                  ? Math.min(100, (used / total) * 100)
+                  : 0;
+
+                return (
+                  <div className="leave-category-row" key={category.key}>
+                    <div>
+                      <strong>{category.name}</strong>
+                      <span>{used} used · {available} available</span>
+                    </div>
+                    <div
+                      className="leave-category-track"
+                      role="progressbar"
+                      aria-label={`${category.name} used`}
+                      aria-valuemin={0}
+                      aria-valuemax={Math.max(1, total)}
+                      aria-valuenow={Math.min(used, total)}
+                    >
+                      <span style={{ width: `${utilization}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+              {leaveCategories.length === 0 && (
+                <p className="leave-analysis-empty">
+                  Leave balance details are not available.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="leave-request-status-analysis">
+            <div className="analysis-subheading">
+              <div>
+                <h3>Request status</h3>
+                <span>{Number(applications.total) || 0} requests in total</span>
+              </div>
+            </div>
+            <div className="leave-status-counts">
+              {applicationStatuses.map(status => (
+                <div
+                  className={`leave-status-count ${status.name.toLowerCase()}`}
+                  key={status.name}
+                >
+                  <span>{status.name}</span>
+                  <strong>{status.value}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="leave-application-chart">
             {totalApplications > 0 ? (
               <ReactECharts
@@ -587,41 +766,6 @@ export default function Dashboard() {
             )}
           </div>
         </section>
-
-      </div>
-
-      {/* BOTTOM INFORMATION */}
-
-      <div className="dashboard-bottom">
-
-        <div className="bottom-info">
-          <div className="bottom-info-icon">
-            <Clock3 size={17} />
-          </div>
-
-          <div>
-            <strong>Weekly work summary</strong>
-
-            <p>
-              You&apos;ve completed {Math.round(weeklyTargetPercentage)}% of
-              your weekly working hour target.
-            </p>
-          </div>
-        </div>
-
-        <div className="bottom-info">
-          <div className="bottom-info-icon green-icon">
-            <CheckCircle2 size={17} />
-          </div>
-
-          <div>
-            <strong>Leave balance status</strong>
-
-            <p>
-              You have {leaveAvailable} leave days available this year.
-            </p>
-          </div>
-        </div>
 
       </div>
 

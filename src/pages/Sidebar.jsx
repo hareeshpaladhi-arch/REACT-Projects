@@ -1,6 +1,5 @@
 
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
 
 import {
   LayoutDashboard,
@@ -8,29 +7,35 @@ import {
   CalendarPlus,
   ClipboardCheck,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   UserRound,
   Mail,
   Briefcase,
   CalendarDays as CalendarIcon,
+  Camera,
   Pencil,
   X,
   Save,
   Building2,
   User,
   IdCard,
-  LogOut
+  LogOut,
+  Settings2
 } from "lucide-react";
 
 import NotificationCenter from "../components/NotificationCenter.jsx";
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
+import { clearAuthSession } from "../utils/authSession.js";
 import "./Sidebar.css";
 
 const menuItems = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Timesheet", icon: Clock },
-  { name: "Apply Leave", icon: CalendarPlus },
+  { name: "Leaves", icon: CalendarPlus },
   { name: "Approvals", icon: ClipboardCheck },
-  { name: "Holidays", icon: CalendarDays }
+  { name: "Calendar", icon: CalendarDays },
+  { name: "Settings", icon: Settings2 }
 ];
 
 function isAdminEmployee() {
@@ -53,8 +58,12 @@ const defaultProfile = {
   department: "",
   email: "",
   joiningDate: "",
-  role: ""
+  role: "",
+  profileImage: ""
 };
+
+const MAX_PROFILE_IMAGE_SIZE_BYTES = 1024 * 1024;
+const PROFILE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function mapEmployeeProfile(employee) {
   return {
@@ -65,7 +74,8 @@ function mapEmployeeProfile(employee) {
     department: employee.department || "",
     email: employee.email || "",
     joiningDate: employee.joiningDate || "",
-    role: employee.role || ""
+    role: employee.role || "",
+    profileImage: employee.profileImage || ""
   };
 }
 
@@ -75,7 +85,7 @@ async function profileRequest({ method = "GET", body, signal } = {}) {
     throw new Error("Please sign in again to access your profile.");
   }
 
-  const response = await fetch(apiUrl("/auth/profile"), {
+  const response = await authenticatedFetch(apiUrl("/auth/profile"), {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -105,11 +115,12 @@ export default function Sidebar({
   onMenuClick,
   onLogout
 }) {
-  const navigate = useNavigate();
+  const profileImageInputRef = useRef(null);
 
   const [profile, setProfile] = useState(defaultProfile);
   const [formData, setFormData] = useState(profile);
   const [isAdmin, setIsAdmin] = useState(isAdminEmployee);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const [showProfile, setShowProfile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -119,6 +130,7 @@ export default function Sidebar({
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -176,6 +188,36 @@ export default function Sidebar({
     }));
   };
 
+  const handleProfileImageChange = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!PROFILE_IMAGE_TYPES.includes(file.type)) {
+      setProfileError("Choose a JPG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > MAX_PROFILE_IMAGE_SIZE_BYTES) {
+      setProfileError("Profile images must be 1 MB or smaller.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        setProfileError("Unable to read the selected profile image.");
+        return;
+      }
+
+      setFormData(current => ({ ...current, profileImage: reader.result }));
+      setProfileError("");
+    };
+    reader.onerror = () => {
+      setProfileError("Unable to read the selected profile image.");
+    };
+    reader.readAsDataURL(file);
+  };
+
   // SAVE PROFILE
   const saveProfile = async () => {
     setProfileError("");
@@ -187,7 +229,8 @@ export default function Sidebar({
         body: {
           department: formData.department.trim(),
           designation: formData.designation.trim(),
-          joiningDate: formData.joiningDate
+          joiningDate: formData.joiningDate,
+          profileImage: formData.profileImage
         }
       });
       const liveProfile = mapEmployeeProfile(employee);
@@ -219,39 +262,61 @@ export default function Sidebar({
 
   // OPEN LOGOUT CONFIRMATION
   const handleLogout = () => {
+    setLogoutError("");
     setShowLogoutConfirm(true);
   };
 
   // CANCEL LOGOUT
   const cancelLogout = () => {
     setShowLogoutConfirm(false);
+    setLogoutError("");
   };
 
   // CONFIRM LOGOUT
-  const confirmLogout = () => {
+  const completeLocalLogout = () => {
+    setShowLogoutConfirm(false);
+    if (typeof onLogout === "function") {
+      onLogout();
+    } else {
+      clearAuthSession();
+      window.location.replace("/login");
+    }
+  };
+
+  const confirmLogout = async () => {
     if (isLoggingOut) return;
 
     setIsLoggingOut(true);
+    setLogoutError("");
 
-    // Clear authentication and employee session
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("mustChangePassword");
-    localStorage.removeItem("currentEmployee");
+    try {
+      const token = localStorage.getItem("authToken");
+      if (token) {
+        const response = await authenticatedFetch(apiUrl("/sessions/logout"), {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` }
+        });
 
-    // Clear session storage
-    sessionStorage.clear();
+        if (!response.ok && response.status !== 401) {
+          const result = response.headers
+            .get("content-type")
+            ?.includes("application/json")
+            ? await response.json()
+            : {};
+          throw new Error(result.message || "Unable to revoke this session.");
+        }
+      }
 
-    // Close modals
-    setShowProfile(false);
-    setShowLogoutConfirm(false);
-
-    // Notify parent component
-    if (typeof onLogout === "function") {
-      onLogout();
+      setShowProfile(false);
+      completeLocalLogout();
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error
+          ? `Could not revoke this session: ${error.message}`
+          : "Could not revoke this session. You can still sign out on this device."
+      );
+      setIsLoggingOut(false);
     }
-
-    // Redirect to Login
-    navigate("/login", { replace: true });
   };
 
   // DYNAMIC LOGGED-IN USER NAME
@@ -323,7 +388,7 @@ export default function Sidebar({
   return (
     <>
       {/* SIDEBAR */}
-      <aside className="sidebar">
+      <aside className={`sidebar${isCollapsed ? " sidebar-collapsed" : ""}`}>
 
         {/* BRAND */}
         <div className="sidebar-brand">
@@ -341,8 +406,8 @@ export default function Sidebar({
                   x2="1"
                   y2="1"
                 >
-                  <stop offset="0%" stopColor="#7775EA" />
-                  <stop offset="100%" stopColor="#4148B8" />
+                  <stop offset="0%" stopColor="var(--app-accent-color)" />
+                  <stop offset="100%" stopColor="var(--app-accent-color)" />
                 </linearGradient>
               </defs>
 
@@ -387,9 +452,22 @@ export default function Sidebar({
         </div>
 
         {/* MENU */}
-        <div className="sidebar-label">WORKSPACE</div>
+        <div className="sidebar-section-header">
+          <div className="sidebar-label">WORKSPACE</div>
+          <button
+            type="button"
+            className="sidebar-toggle-btn"
+            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!isCollapsed}
+            aria-controls="sidebar-menu"
+            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setIsCollapsed(collapsed => !collapsed)}
+          >
+            {isCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+          </button>
+        </div>
 
-        <nav className="sidebar-menu">
+        <nav className="sidebar-menu" id="sidebar-menu">
           {menuItems
             .filter(item => item.name !== "Approvals" || isAdmin)
             .map((item) => {
@@ -428,7 +506,11 @@ export default function Sidebar({
             title="My Account"
             onClick={openProfile}
           >
-            <div className="user-avatar">{initials}</div>
+            <div className="user-avatar">
+              {profile.profileImage
+                ? <img src={profile.profileImage} alt="" />
+                : initials}
+            </div>
 
             <div className="sidebar-user-info">
               <strong>{displayName}</strong>
@@ -498,7 +580,37 @@ export default function Sidebar({
               {/* PROFILE HERO */}
               <div className="profile-hero">
                 <div className="profile-photo-wrap">
-                  <div className="profile-photo-placeholder">{initials}</div>
+                  {formData.profileImage ? (
+                    <img
+                      className="profile-photo"
+                      src={formData.profileImage}
+                      alt={`${formData.name || "Employee"} profile`}
+                    />
+                  ) : (
+                    <div className="profile-photo-placeholder">{initials}</div>
+                  )}
+                  {isEditing && (
+                    <>
+                      <input
+                        ref={profileImageInputRef}
+                        className="profile-image-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleProfileImageChange}
+                        disabled={profileSaving}
+                      />
+                      <button
+                        type="button"
+                        className="profile-camera-btn"
+                        aria-label="Change profile image"
+                        title="Change profile image"
+                        onClick={() => profileImageInputRef.current?.click()}
+                        disabled={profileSaving}
+                      >
+                        <Camera size={15} />
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 <div className="profile-hero-details">
@@ -656,6 +768,9 @@ export default function Sidebar({
               Are you sure you want to sign out of your
               WorkSync account?
             </p>
+            {logoutError && (
+              <p className="logout-error" role="alert">{logoutError}</p>
+            )}
 
             {/* ACTION BUTTONS */}
             <div className="logout-modal-actions">
@@ -678,6 +793,17 @@ export default function Sidebar({
                 <LogOut size={16} />
                 Yes, Sign Out
               </button>
+
+              {logoutError && (
+                <button
+                  type="button"
+                  className="logout-local-btn"
+                  onClick={completeLocalLogout}
+                  disabled={isLoggingOut}
+                >
+                  Sign out here only
+                </button>
+              )}
 
             </div>
           </section>

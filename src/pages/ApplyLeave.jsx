@@ -3,10 +3,35 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Plus, CalendarDays, XCircle,
   Pencil, Search, X, Upload, FileText, Palmtree,
-  HeartPulse, Briefcase, Save, Paperclip, AlertCircle
+  HeartPulse, Briefcase, Save, Paperclip, AlertCircle, Image, Eye
 } from "lucide-react";
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
+import LeaveDocumentPreview from "../components/LeaveDocumentPreview.jsx";
 import "./ApplyLeave.css";
+
+const MAX_LEAVE_DOCUMENT_BYTES = 1024 * 1024;
+const leaveDocumentTypes = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png"
+]);
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Unable to read the selected document."));
+      }
+    });
+    reader.addEventListener("error", () => {
+      reject(new Error("Unable to read the selected document."));
+    });
+    reader.readAsDataURL(file);
+  });
+}
 
 async function leaveRequest(path, { method = "GET", body, signal } = {}) {
   const token = localStorage.getItem("authToken");
@@ -14,7 +39,7 @@ async function leaveRequest(path, { method = "GET", body, signal } = {}) {
     throw new Error("Please sign in again to access your leave requests.");
   }
 
-  const response = await fetch(apiUrl(`/leaves${path}`), {
+  const response = await authenticatedFetch(apiUrl(`/leaves${path}`), {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -93,6 +118,21 @@ function formatDate(date) {
   });
 }
 
+function getAttachmentKind(attachment) {
+  if (!attachment) return "file";
+
+  const name = typeof attachment === "string"
+    ? attachment
+    : attachment.name || "";
+  const type = typeof attachment === "string"
+    ? ""
+    : attachment.type || "";
+
+  if (type === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+  if (type.startsWith("image/") || /\.(jpe?g|png)$/i.test(name)) return "image";
+  return "file";
+}
+
 export default function ApplyLeave() {
   const [leaves, setLeaves] = useState([]);
   const [balances, setBalances] = useState([]);
@@ -106,6 +146,9 @@ export default function ApplyLeave() {
   const [pageError, setPageError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState("");
+  const [documentPreview, setDocumentPreview] = useState(null);
+  const [viewingLeave, setViewingLeave] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,6 +171,14 @@ export default function ApplyLeave() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (attachmentPreviewUrl) {
+        URL.revokeObjectURL(attachmentPreviewUrl);
+      }
+    };
+  }, [attachmentPreviewUrl]);
 
   const leaveDays = calculateLeaveDays(form.from, form.to);
 
@@ -161,6 +212,7 @@ export default function ApplyLeave() {
   const openAdd = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
+    setAttachmentPreviewUrl("");
     setError("");
     setPageError("");
     setShowModal(true);
@@ -177,6 +229,7 @@ export default function ApplyLeave() {
       reason: leave.reason,
       attachment: leave.attachment || null
     });
+    setAttachmentPreviewUrl("");
     setError("");
     setPageError("");
     setShowModal(true);
@@ -186,6 +239,7 @@ export default function ApplyLeave() {
     setShowModal(false);
     setEditingId(null);
     setForm({ ...emptyForm });
+    setAttachmentPreviewUrl("");
     setError("");
   };
 
@@ -195,6 +249,25 @@ export default function ApplyLeave() {
       [field]: value
     }));
     setError("");
+  };
+
+  const handleAttachmentChange = event => {
+    const attachment = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (attachment && !leaveDocumentTypes.has(attachment.type)) {
+      setError("Choose a PDF, JPG, or PNG document.");
+      return;
+    }
+    if (attachment && attachment.size > MAX_LEAVE_DOCUMENT_BYTES) {
+      setError("Leave documents must be 1 MB or smaller.");
+      return;
+    }
+    updateField("attachment", attachment);
+    setAttachmentPreviewUrl(
+      attachment && getAttachmentKind(attachment) === "image"
+        ? URL.createObjectURL(attachment)
+        : ""
+    );
   };
 
   const handleSubmit = async event => {
@@ -267,6 +340,9 @@ export default function ApplyLeave() {
       const attachment = typeof form.attachment === "string"
         ? form.attachment
         : form.attachment?.name || null;
+      const attachmentData = form.attachment && typeof form.attachment !== "string"
+        ? await readFileAsDataUrl(form.attachment)
+        : null;
       const savedLeave = await leaveRequest(
         editingId ? `/${encodeURIComponent(editingId)}` : "",
         {
@@ -276,7 +352,8 @@ export default function ApplyLeave() {
             from: form.from,
             to: form.to,
             reason: form.reason.trim(),
-            attachment
+            attachment,
+            attachmentData
           }
         }
       );
@@ -484,13 +561,29 @@ export default function ApplyLeave() {
 
                   <td>
                     {item.attachment ? (
-                      <span
-                        className="leave-document-name"
+                      <button
+                        type="button"
+                        className="leave-document-name leave-document-preview-trigger"
                         title={selectedAttachmentName(item.attachment)}
+                        onClick={() => setDocumentPreview({
+                          id: item.id,
+                          fileName: selectedAttachmentName(item.attachment)
+                        })}
                       >
-                        <Paperclip size={14} />
-                        {selectedAttachmentName(item.attachment)}
-                      </span>
+                        {getAttachmentKind(item.attachment) === "pdf" ? (
+                          <span className="leave-pdf-symbol">
+                            <FileText size={15} />
+                            <small>PDF</small>
+                          </span>
+                        ) : getAttachmentKind(item.attachment) === "image" ? (
+                          <Image size={15} className="leave-image-symbol" />
+                        ) : (
+                          <Paperclip size={14} />
+                        )}
+                        <span className="leave-document-filename">
+                          {selectedAttachmentName(item.attachment)}
+                        </span>
+                      </button>
                     ) : (
                       <span className="leave-no-action">—</span>
                     )}
@@ -526,6 +619,16 @@ export default function ApplyLeave() {
                             <XCircle size={16} />
                           </button>
                         </>
+                      ) : item.status === "Approved" ? (
+                        <button
+                          type="button"
+                          title="View approved leave"
+                          aria-label="View approved leave details"
+                          className="leave-view-action"
+                          onClick={() => setViewingLeave(item)}
+                        >
+                          <Eye size={15} />
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -651,25 +754,33 @@ export default function ApplyLeave() {
                   <label>Supporting Document (Optional)</label>
 
                   <label className="leave-upload">
-                    <Upload size={18} />
+                    <div className="leave-upload-preview" aria-hidden="true">
+                      {attachmentPreviewUrl ? (
+                        <img src={attachmentPreviewUrl} alt="" />
+                      ) : getAttachmentKind(form.attachment) === "pdf" ? (
+                        <span className="leave-pdf-symbol">
+                          <FileText size={22} />
+                          <small>PDF</small>
+                        </span>
+                      ) : getAttachmentKind(form.attachment) === "image" ? (
+                        <Image size={23} className="leave-image-symbol" />
+                      ) : (
+                        <Upload size={18} />
+                      )}
+                    </div>
                     <span>
                       {selectedAttachmentName(form.attachment)}
                     </span>
                     <input
                       type="file"
                       accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={event =>
-                        updateField(
-                          "attachment",
-                          event.target.files?.[0] || null
-                        )
-                      }
+                      onChange={handleAttachmentChange}
                     />
                   </label>
 
                   <small>
-                    Accepted formats: PDF, JPG, PNG. The current database
-                    stores the filename only, not the file itself.
+                    Accepted formats: PDF, JPG, PNG. Files up to 1 MB can be
+                    previewed by you and your administrator.
                   </small>
                 </div>
               </div>
@@ -723,6 +834,94 @@ export default function ApplyLeave() {
         </div>
       )}
 
+      {viewingLeave && (
+        <div
+          className="leave-modal-overlay"
+          onClick={() => setViewingLeave(null)}
+        >
+          <div
+            className="leave-modal leave-view-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-view-title"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="leave-modal-header">
+              <div>
+                <span className="leave-eyebrow">LEAVE REQUEST</span>
+                <h2 id="leave-view-title">Approved Leave Details</h2>
+                <p>View the details of this approved request.</p>
+              </div>
+              <button
+                className="leave-close-btn"
+                type="button"
+                aria-label="Close leave details"
+                onClick={() => setViewingLeave(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="leave-view-details">
+              <div>
+                <label>Leave Type</label>
+                <strong>{viewingLeave.type}</strong>
+              </div>
+              <div>
+                <label>Status</label>
+                <strong>{viewingLeave.status}</strong>
+              </div>
+              <div>
+                <label>From Date</label>
+                <strong>{formatDate(viewingLeave.from)}</strong>
+              </div>
+              <div>
+                <label>To Date</label>
+                <strong>{formatDate(viewingLeave.to)}</strong>
+              </div>
+              <div>
+                <label>Duration</label>
+                <strong>{viewingLeave.days} day(s)</strong>
+              </div>
+              <div className="full">
+                <label>Reason</label>
+                <strong>{viewingLeave.reason || "—"}</strong>
+              </div>
+              <div className="full">
+                <label>Supporting Document</label>
+                {viewingLeave.attachment ? (
+                  <button
+                    type="button"
+                    className="leave-view-document"
+                    onClick={() => setDocumentPreview({
+                      id: viewingLeave.id,
+                      fileName: selectedAttachmentName(viewingLeave.attachment)
+                    })}
+                  >
+                    {getAttachmentKind(viewingLeave.attachment) === "pdf"
+                      ? <FileText size={15} />
+                      : <Image size={15} />}
+                    <span>{selectedAttachmentName(viewingLeave.attachment)}</span>
+                  </button>
+                ) : (
+                  <strong>—</strong>
+                )}
+              </div>
+            </div>
+
+            <div className="leave-modal-footer">
+              <button
+                type="button"
+                className="leave-cancel-btn"
+                onClick={() => setViewingLeave(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Cancel confirmation */}
       {cancelId !== null && (
         <div className="leave-modal-overlay">
@@ -756,6 +955,15 @@ export default function ApplyLeave() {
             </div>
           </div>
         </div>
+      )}
+
+      {documentPreview && (
+        <LeaveDocumentPreview
+          key={documentPreview.id}
+          leaveId={documentPreview.id}
+          fileName={documentPreview.fileName}
+          onClose={() => setDocumentPreview(null)}
+        />
       )}
     </div>
   );

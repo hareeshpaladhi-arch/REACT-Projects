@@ -1,5 +1,28 @@
 @import "tailwindcss";
 
+:root {
+  --app-font-family: "Inter", "Segoe UI", Arial, sans-serif;
+  --app-page-background: #f7f8fc;
+  --app-card-background: #ffffff;
+  --app-border-color: #e5e9f2;
+  --app-card-radius: 16px;
+  --app-card-shadow: 0 7px 24px rgba(38, 48, 76, 0.055);
+  --app-card-shadow-hover: 0 12px 30px rgba(38, 48, 76, 0.09);
+  --app-heading-color: #292e46;
+  --app-body-color: #555d72;
+  --app-muted-color: #8990a3;
+  --app-accent-color: #6262d4;
+  --app-accent-soft: #efedff;
+  --app-template-secondary: #23a890;
+  --app-template-secondary-soft: #e5f6f1;
+  --app-page-title-size: 23px;
+  --app-section-title-size: 16px;
+  --app-body-font-size: 12px;
+  --app-page-title-weight: 750;
+  --app-font-scale: 1;
+  color-scheme: light;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -13,7 +36,7 @@ body,
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--app-font-family);
 }
 
 .app-layout {

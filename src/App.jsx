@@ -1,11 +1,12 @@
 
-import { useState } from "react";
+import { Component, useEffect, useState } from "react";
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
-  useNavigate
+  useNavigate,
+  useLocation
 } from "react-router-dom";
 
 import Sidebar from "./pages/Sidebar";
@@ -15,10 +16,154 @@ import Timesheet from "./pages/Timesheet";
 import ApplyLeave from "./pages/ApplyLeave";
 import Approvals from "./pages/Approvals";
 import Holidays from "./pages/Holidays";
+import Settings from "./pages/Settings";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
+import { getTokenExpirationTime } from "./utils/api.js";
+import { clearAuthSession } from "./utils/authSession.js";
+import {
+  loadUserPreferences,
+  saveUserPreferences
+} from "./utils/userPreferences.js";
 
 import "./App.css";
+
+const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
+const ACTIVITY_EVENTS = ["keydown", "mousedown", "mousemove", "scroll", "touchstart"];
+
+class AppErrorBoundary extends Component {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, info) {
+    console.error("Application render error:", error, info);
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+
+    return (
+      <main className="app-error-screen" role="alert">
+        <div>
+          <h1>We couldn't load this page</h1>
+          <p>Reload the app or return to sign in. Your session is still protected.</p>
+          <div className="app-error-actions">
+            <button type="button" onClick={() => window.location.reload()}>
+              Reload app
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearAuthSession();
+                window.location.replace("/login");
+              }}
+            >
+              Return to sign in
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+}
+
+function NetworkStatus() {
+  const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
+  const [isRestored, setIsRestored] = useState(false);
+
+  useEffect(() => {
+    let restoredTimer;
+    const handleOffline = () => {
+      window.clearTimeout(restoredTimer);
+      setIsRestored(false);
+      setIsOffline(true);
+    };
+    const handleOnline = () => {
+      setIsOffline(false);
+      setIsRestored(true);
+      window.clearTimeout(restoredTimer);
+      restoredTimer = window.setTimeout(() => setIsRestored(false), 4000);
+    };
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+      window.clearTimeout(restoredTimer);
+    };
+  }, []);
+
+  if (!isOffline && !isRestored) return null;
+
+  return (
+    <div
+      className={`network-status${isOffline ? " is-offline" : " is-restored"}`}
+      role="status"
+      aria-live="polite"
+    >
+      {isOffline
+        ? "You are offline. Check your connection before retrying."
+        : "Connection restored. You can retry your request."}
+    </div>
+  );
+}
+
+function AuthSession() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const logoutForExpiredSession = () => {
+      if (!localStorage.getItem("authToken")) return;
+
+      clearAuthSession();
+      navigate("/login", {
+        replace: true,
+        state: { sessionExpired: true }
+      });
+    };
+
+    window.addEventListener("auth:expired", logoutForExpiredSession);
+
+    const token = localStorage.getItem("authToken");
+    const expiresAt = token ? getTokenExpirationTime(token) : null;
+    const expirationTimeout = expiresAt === null
+      ? null
+      : window.setTimeout(
+        logoutForExpiredSession,
+        Math.max(0, expiresAt - Date.now())
+      );
+    let idleTimeout = null;
+    const resetIdleTimeout = () => {
+      if (!localStorage.getItem("authToken")) return;
+      if (idleTimeout !== null) window.clearTimeout(idleTimeout);
+      idleTimeout = window.setTimeout(
+        logoutForExpiredSession,
+        IDLE_TIMEOUT_MS
+      );
+    };
+
+    ACTIVITY_EVENTS.forEach(eventName => {
+      window.addEventListener(eventName, resetIdleTimeout, { passive: true });
+    });
+    resetIdleTimeout();
+
+    return () => {
+      window.removeEventListener("auth:expired", logoutForExpiredSession);
+      ACTIVITY_EVENTS.forEach(eventName => {
+        window.removeEventListener(eventName, resetIdleTimeout);
+      });
+      if (expirationTimeout !== null) window.clearTimeout(expirationTimeout);
+      if (idleTimeout !== null) window.clearTimeout(idleTimeout);
+    };
+  }, [location.pathname, navigate]);
+
+  return null;
+}
 
 function isAdminEmployee() {
   try {
@@ -58,18 +203,137 @@ function ProtectedRoute({ children, requiresPasswordChange = false }) {
 function MainApp() {
   const [activeMenu, setActiveMenu] = useState("Dashboard");
   const [isAdmin] = useState(isAdminEmployee);
-  const navigate = useNavigate();
+  const [preferences, setPreferences] = useState(loadUserPreferences);
+  const [preferencesError, setPreferencesError] = useState("");
+  const activeTheme = preferences.theme;
+  const useCustomPalette = preferences.template === "custom";
+  const customFontFamily = preferences.customFontFamily
+    .replace(/[^a-zA-Z0-9 _-]/g, "")
+    .trim() || "Arial";
+  const appearanceStyle = {
+    ...(useCustomPalette
+      ? {
+          "--app-accent-color": preferences.customColors[activeTheme].primary,
+          "--app-accent-soft": `color-mix(in srgb, ${preferences.customColors[activeTheme].primary} 14%, ${preferences.customColors[activeTheme].surface})`,
+          "--app-template-secondary": preferences.customColors[activeTheme].secondary,
+          "--app-template-secondary-soft": `color-mix(in srgb, ${preferences.customColors[activeTheme].secondary} 12%, ${preferences.customColors[activeTheme].surface})`,
+          "--app-page-background": preferences.customColors[activeTheme].page,
+          "--app-card-background": preferences.customColors[activeTheme].surface,
+          "--app-border-color": preferences.customColors[activeTheme].border,
+          "--app-card-radius": `${preferences.customRadius}px`
+        }
+      : {}),
+    ...(preferences.fontSize === "custom"
+      ? { "--app-font-scale": String(preferences.customFontScale / 100) }
+      : {}),
+    ...(preferences.fontFamily === "custom"
+      ? { "--app-font-family": `"${customFontFamily}", "Segoe UI", sans-serif` }
+      : {})
+  };
+  const isDarkTheme = preferences.theme === "dark";
+
+  useEffect(() => {
+    const appShell = document.querySelector(".app-layout");
+    if (!appShell) return undefined;
+
+    const scale = Number.parseFloat(
+      window.getComputedStyle(appShell).getPropertyValue("--app-font-scale")
+    ) || 1;
+    const originalFontSizes = new Map();
+
+    const isTextBearing = element => {
+      if (!(element instanceof HTMLElement)) return false;
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) return true;
+      return Array.from(element.childNodes).some(
+        node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+      );
+    };
+
+    const scaleElementFont = element => {
+      if (!isTextBearing(element) || originalFontSizes.has(element)) return;
+
+      const computedSize = Number.parseFloat(
+        window.getComputedStyle(element).fontSize
+      );
+      if (!Number.isFinite(computedSize) || computedSize <= 0) return;
+
+      originalFontSizes.set(element, {
+        size: element.style.getPropertyValue("font-size"),
+        priority: element.style.getPropertyPriority("font-size")
+      });
+      element.style.setProperty(
+        "font-size",
+        `${computedSize * scale}px`,
+        "important"
+      );
+    };
+
+    const scaleSubtree = node => {
+      if (node instanceof HTMLElement) {
+        scaleElementFont(node);
+        node.querySelectorAll("*").forEach(scaleElementFont);
+      } else if (node instanceof Text) {
+        scaleElementFont(node.parentElement);
+      }
+    };
+
+    const restoreSubtree = node => {
+      if (!(node instanceof HTMLElement)) return;
+      const elements = [node, ...node.querySelectorAll("*")];
+      elements.forEach(element => {
+        const original = originalFontSizes.get(element);
+        if (!original) return;
+        if (original.size) {
+          element.style.setProperty("font-size", original.size, original.priority);
+        } else {
+          element.style.removeProperty("font-size");
+        }
+        originalFontSizes.delete(element);
+      });
+    };
+
+    scaleSubtree(appShell);
+    const observer = new MutationObserver(records => {
+      records.forEach(record => {
+        record.removedNodes.forEach(restoreSubtree);
+        record.addedNodes.forEach(scaleSubtree);
+      });
+    });
+    observer.observe(appShell, { childList: true, subtree: true });
+
+    return () => {
+      observer.disconnect();
+      restoreSubtree(appShell);
+    };
+  }, [preferences.fontSize, preferences.customFontScale]);
+
+  const handlePreferencesChange = nextPreferences => {
+    setPreferences(nextPreferences);
+    try {
+      saveUserPreferences(nextPreferences);
+      setPreferencesError("");
+    } catch (error) {
+      console.error("Unable to save appearance settings:", error);
+      setPreferencesError(
+        "Your changes are active, but could not be saved in this browser."
+      );
+    }
+  };
 
   const handleLogout = () => {
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("mustChangePassword");
-    sessionStorage.clear();
-
-    navigate("/login", { replace: true });
+    clearAuthSession();
+    window.location.replace("/login");
   };
 
   return (
-    <div className="app-layout">
+    <div
+      className="app-layout"
+      data-theme={activeTheme}
+      data-template={preferences.template}
+      data-font-size={preferences.fontSize}
+      data-font-family={preferences.fontFamily}
+      style={appearanceStyle}
+    >
 
       <Sidebar
         activeMenu={activeMenu}
@@ -77,22 +341,34 @@ function MainApp() {
         onLogout={handleLogout}
       />
 
-      <main className="app-main">
+      <main
+        className={`app-main${activeMenu === "Calendar" ? " app-main-calendar" : ""}`}
+      >
 
         {activeMenu === "Dashboard" && (
-          isAdmin ? <AdminDashboard /> : <Dashboard />
+          isAdmin
+            ? <AdminDashboard isDark={isDarkTheme} />
+            : <Dashboard isDark={isDarkTheme} />
         )}
         {activeMenu === "Timesheet" && <Timesheet />}
-        {activeMenu === "Apply Leave" && <ApplyLeave />}
+        {activeMenu === "Leaves" && <ApplyLeave />}
         {activeMenu === "Approvals" && <Approvals />}
-        {activeMenu === "Holidays" && <Holidays />}
+        {activeMenu === "Calendar" && <Holidays />}
+        {activeMenu === "Settings" && (
+          <Settings
+            preferences={preferences}
+            onPreferencesChange={handlePreferencesChange}
+            saveError={preferencesError}
+          />
+        )}
 
         {![
           "Dashboard",
           "Timesheet",
-          "Apply Leave",
+          "Leaves",
           "Approvals",
-          "Holidays"
+          "Calendar",
+          "Settings"
         ].includes(activeMenu) && (
           <div className="page-placeholder">
             <h2>{activeMenu}</h2>
@@ -108,8 +384,11 @@ function MainApp() {
 // Application routes
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <AppErrorBoundary>
+      <BrowserRouter>
+        <AuthSession />
+        <NetworkStatus />
+        <Routes>
 
         {/* Default Login Page */}
         <Route
@@ -161,7 +440,8 @@ export default function App() {
           element={<Navigate to="/login" replace />}
         />
 
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </AppErrorBoundary>
   );
 }

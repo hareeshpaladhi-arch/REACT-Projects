@@ -3,7 +3,8 @@
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: #f5f6fa;
+  background: var(--app-page-background);
+  font-family: var(--app-font-family);
 }
 
 .app-main {
@@ -11,4 +12,796 @@
   min-width: 0;
   height: 100%;
   overflow: hidden;
+}
+
+.app-main-calendar {
+  overflow: hidden;
+}
+
+.app-main :is(
+  .summary-card,
+  .chart-card,
+  .leave-overview-card,
+  .admin-dashboard-card,
+  .ts-summary-card,
+  .ts-table-card,
+  .leave-balance-card,
+  .leave-application-card,
+  .approval-stat-card,
+  .approval-panel,
+  .holiday-calendar-card
+) {
+  border-color: var(--app-border-color);
+  border-radius: var(--app-card-radius);
+  background-color: var(--app-card-background);
+  box-shadow: var(--app-card-shadow);
+}
+
+.app-main :is(
+  .summary-card:hover,
+  .chart-card:hover,
+  .leave-overview-card:hover,
+  .admin-dashboard-card:hover,
+  .ts-summary-card:hover,
+  .ts-table-card:hover,
+  .leave-balance-card:hover,
+  .leave-application-card:hover,
+  .approval-stat-card:hover,
+  .approval-panel:hover,
+  .holiday-calendar-card:hover
+) {
+  border-color: #d6dcf0;
+  box-shadow: var(--app-card-shadow-hover);
+}
+
+.app-main :is(
+  .dashboard-section-heading h2,
+  .chart-card-header h2,
+  .admin-dashboard-card-heading h2,
+  .ts-table-heading h2,
+  .leave-table-heading h2,
+  .approval-panel-heading h2,
+  .calendar-month-title h2
+) {
+  color: var(--app-heading-color);
+  font-family: var(--app-font-family);
+  font-size: var(--app-section-title-size);
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+
+.app-main :is(
+  .dashboard-section-heading p,
+  .chart-card-header p,
+  .admin-dashboard-card-heading p,
+  .ts-table-heading p,
+  .leave-table-heading p,
+  .approval-panel-heading p
+) {
+  color: var(--app-muted-color);
+  font-family: var(--app-font-family);
+  font-size: var(--app-body-font-size);
+}
+
+.app-main :is(
+  .holiday-add-btn,
+  .holiday-save-btn,
+  .leave-primary-btn,
+  .ts-primary-btn
+) {
+  background: var(--app-accent-color);
+  color: #fff;
+}
+
+.app-main :is(
+  .holiday-add-btn:hover,
+  .holiday-save-btn:hover,
+  .leave-primary-btn:hover,
+  .ts-primary-btn:hover
+) {
+  background: color-mix(in srgb, var(--app-accent-color), #000 14%);
+}
+
+.app-layout:not([data-theme="dark"]) .sidebar-item.active,
+.app-layout:not([data-theme="dark"]) .sidebar-item:hover,
+.app-layout:not([data-theme="dark"]) .user-avatar {
+  background-color: var(--app-accent-soft);
+  color: var(--app-accent-color);
+}
+
+.app-layout:not([data-theme="dark"]) .sidebar-label,
+.app-main :is(
+  .dashboard-eyebrow,
+  .admin-dashboard-eyebrow,
+  .timesheet-eyebrow,
+  .leave-eyebrow
+) {
+  color: var(--app-template-secondary);
+}
+
+.app-layout:not([data-theme="dark"]) .app-main .summary-card:nth-child(even) {
+  border-top: 3px solid var(--app-template-secondary);
+  background:
+    linear-gradient(145deg, var(--app-template-secondary-soft), var(--app-card-background));
+}
+
+.app-layout:not([data-theme="dark"]) .user-avatar {
+  background-color: var(--app-accent-color);
+  color: #fff;
+}
+
+.app-layout .profile-edit-btn,
+.app-layout .profile-save-btn,
+.app-layout .profile-done-btn,
+.app-layout .profile-camera-btn {
+  background-color: var(--app-accent-color);
+}
+
+.app-layout .profile-done-btn {
+  border-color: var(--app-accent-color);
+}
+
+.app-layout .profile-edit-btn:hover,
+.app-layout .profile-save-btn:hover,
+.app-layout .profile-done-btn:hover,
+.app-layout .profile-camera-btn:hover {
+  background-color: color-mix(in srgb, var(--app-accent-color), #000 14%);
+}
+
+.app-layout[data-template="ocean"] {
+  --app-accent-color: #1687b8;
+  --app-accent-soft: #e5f5fc;
+  --app-template-secondary: #e29b41;
+  --app-template-secondary-soft: #fff4e3;
+  --app-page-background: #eff7fa;
+  --app-border-color: #d8e7ed;
+  --app-card-radius: 20px;
+}
+
+.app-layout[data-template="emerald"] {
+  --app-accent-color: #168b68;
+  --app-accent-soft: #e5f6ef;
+  --app-template-secondary: #4276c8;
+  --app-template-secondary-soft: #edf3ff;
+  --app-page-background: #f2f8f5;
+  --app-border-color: #dcebe4;
+  --app-card-radius: 14px;
+}
+
+.app-layout[data-template="rose"] {
+  --app-accent-color: #cc5478;
+  --app-accent-soft: #fff0f4;
+  --app-template-secondary: #8b5dc7;
+  --app-template-secondary-soft: #f4edfb;
+  --app-page-background: #fcf5f7;
+  --app-border-color: #f0dfe5;
+  --app-card-radius: 22px;
+}
+
+.app-layout[data-template="amber"] {
+  --app-accent-color: #c27b17;
+  --app-accent-soft: #fff5df;
+  --app-template-secondary: #357eb7;
+  --app-template-secondary-soft: #eaf5fc;
+  --app-page-background: #fbf8f1;
+  --app-border-color: #eee5d2;
+  --app-card-radius: 12px;
+}
+
+.app-layout[data-template="slate"] {
+  --app-accent-color: #53657d;
+  --app-accent-soft: #edf1f6;
+  --app-template-secondary: #d07850;
+  --app-template-secondary-soft: #fbf0eb;
+  --app-page-background: #f4f6f8;
+  --app-border-color: #dfe4ea;
+  --app-card-radius: 10px;
+}
+
+.app-layout[data-font-family="system"] {
+  --app-font-family: system-ui, "Segoe UI", sans-serif;
+}
+
+.app-layout[data-font-family="classic"] {
+  --app-font-family: Arial, "Helvetica Neue", sans-serif;
+}
+
+.app-layout[data-font-size="small"] {
+  --app-font-scale: 0.92;
+}
+
+.app-layout[data-font-size="large"] {
+  --app-font-scale: 1.12;
+}
+
+.app-layout[data-theme="dark"] {
+  --app-page-background: #141a27;
+  --app-card-background: #202838;
+  --app-border-color: #354155;
+  --app-card-shadow: 0 7px 24px rgba(0, 0, 0, 0.18);
+  --app-card-shadow-hover: 0 12px 30px rgba(0, 0, 0, 0.28);
+  --app-heading-color: #f0f3f9;
+  --app-body-color: #d0d7e3;
+  --app-muted-color: #9da9ba;
+  --app-accent-soft: color-mix(in srgb, var(--app-accent-color), #202838 84%);
+  color-scheme: dark;
+}
+
+.app-layout[data-theme="dark"][data-template="indigo"] {
+  --app-accent-color: #aa9cff;
+  --app-accent-soft: #302b4d;
+  --app-template-secondary: #63d7bd;
+  --app-template-secondary-soft: #1f3a3b;
+  --app-page-background: #111426;
+  --app-card-background: #1c2035;
+  --app-border-color: #343756;
+  --app-card-radius: 16px;
+}
+
+.app-layout[data-theme="dark"][data-template="ocean"] {
+  --app-accent-color: #55c5ec;
+  --app-accent-soft: #18394a;
+  --app-template-secondary: #f0b968;
+  --app-template-secondary-soft: #413322;
+  --app-page-background: #0d1b27;
+  --app-card-background: #142a39;
+  --app-border-color: #254559;
+  --app-card-radius: 20px;
+}
+
+.app-layout[data-theme="dark"][data-template="emerald"] {
+  --app-accent-color: #53d8a6;
+  --app-accent-soft: #1d4336;
+  --app-template-secondary: #83aefa;
+  --app-template-secondary-soft: #24364e;
+  --app-page-background: #0f201d;
+  --app-card-background: #17332a;
+  --app-border-color: #2d5144;
+  --app-card-radius: 14px;
+}
+
+.app-layout[data-theme="dark"][data-template="rose"] {
+  --app-accent-color: #ff85ab;
+  --app-accent-soft: #4b2439;
+  --app-template-secondary: #c9a0ff;
+  --app-template-secondary-soft: #392b4b;
+  --app-page-background: #251522;
+  --app-card-background: #351c2d;
+  --app-border-color: #58354c;
+  --app-card-radius: 22px;
+}
+
+.app-layout[data-theme="dark"][data-template="amber"] {
+  --app-accent-color: #ffbe55;
+  --app-accent-soft: #49361c;
+  --app-template-secondary: #74c6ef;
+  --app-template-secondary-soft: #243b49;
+  --app-page-background: #241c10;
+  --app-card-background: #332717;
+  --app-border-color: #584426;
+  --app-card-radius: 12px;
+}
+
+.app-layout[data-theme="dark"][data-template="slate"] {
+  --app-accent-color: #91a9c5;
+  --app-accent-soft: #2a3948;
+  --app-template-secondary: #ed9b73;
+  --app-template-secondary-soft: #463129;
+  --app-page-background: #151b22;
+  --app-card-background: #202a35;
+  --app-border-color: #384756;
+  --app-card-radius: 10px;
+}
+
+.app-layout[data-theme="dark"] .app-main > * {
+  background-color: var(--app-page-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .summary-card,
+  .chart-card,
+  .leave-overview-card,
+  .admin-dashboard-card,
+  .ts-summary-card,
+  .ts-table-card,
+  .leave-balance-card,
+  .leave-application-card,
+  .approval-stat-card,
+  .approval-panel,
+  .holiday-calendar-card,
+  .settings-panel,
+  .admin-dashboard-summary article
+) {
+  border-color: var(--app-border-color);
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .summary-card:nth-child(even),
+  .admin-dashboard-summary article:nth-child(even)
+) {
+  border-top: 3px solid var(--app-template-secondary);
+  background:
+    linear-gradient(145deg, var(--app-template-secondary-soft), var(--app-card-background));
+}
+
+.app-layout[data-theme="dark"] :is(
+  .profile-modal,
+  .logout-modal,
+  .holiday-modal,
+  .calendar-date-popup,
+  .leave-modal,
+  .leave-confirm-modal,
+  .ts-modal,
+  .ts-delete-modal,
+  .approval-reject-modal
+) {
+  border: 1px solid var(--app-border-color);
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] :is(
+  .profile-modal h2,
+  .profile-modal h3,
+  .profile-modal label,
+  .profile-modal .profile-field-value,
+  .logout-modal h2,
+  .holiday-modal h2,
+  .calendar-date-popup h2,
+  .leave-modal h2,
+  .ts-modal h2,
+  .approval-reject-modal h2
+) {
+  color: var(--app-heading-color);
+}
+
+.app-layout[data-theme="dark"] :is(
+  .profile-modal p,
+  .profile-modal small,
+  .logout-modal p,
+  .holiday-modal p,
+  .calendar-date-popup p,
+  .leave-modal p,
+  .ts-modal p,
+  .approval-reject-modal p
+) {
+  color: var(--app-muted-color);
+}
+
+.app-layout[data-theme="dark"] :is(
+  .profile-field-value,
+  .profile-field input,
+  .profile-close-btn,
+  .profile-cancel-btn,
+  .logout-cancel-btn,
+  .holiday-cancel-btn,
+  .calendar-date-popup-close,
+  .leave-modal input,
+  .leave-modal select,
+  .leave-modal textarea,
+  .ts-modal input,
+  .ts-modal select,
+  .ts-modal textarea
+) {
+  border-color: var(--app-border-color);
+  background-color: #171e2b;
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] :is(
+  .profile-modal-header,
+  .profile-modal-footer,
+  .holiday-modal-header,
+  .holiday-modal-actions,
+  .calendar-date-popup-header,
+  .leave-modal-header,
+  .leave-modal-footer,
+  .ts-modal-header,
+  .ts-modal-footer,
+  .approval-modal-header,
+  .approval-modal-actions
+) {
+  border-color: var(--app-border-color);
+  background-color: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-table-wrapper,
+  .leave-table-wrapper,
+  .approval-table-wrapper,
+  .approval-table-footer
+) {
+  border-color: var(--app-border-color);
+  background-color: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .calendar-weekdays,
+  .calendar-day,
+  .calendar-day.today,
+  .calendar-day.selected-day,
+  .calendar-day.blank-day,
+  .calendar-day.blank-day:hover,
+  .calendar-add-day,
+  .calendar-navigation button
+) {
+  border-color: var(--app-border-color);
+  background-color: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(.calendar-grid, .calendar-weekdays) {
+  background-color: var(--app-border-color);
+}
+
+.app-layout[data-theme="dark"] .app-main .calendar-day-number {
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main .calendar-day.today .calendar-day-number {
+  background-color: var(--app-accent-color);
+  color: #fff;
+}
+
+.app-layout[data-theme="dark"] .app-main .calendar-day.selected-day .calendar-day-number {
+  background-color: var(--app-accent-soft);
+  color: var(--app-accent-color);
+}
+
+.app-layout[data-theme="dark"] .app-main .calendar-navigation .today-btn {
+  border-color: var(--app-border-color);
+  background-color: var(--app-accent-soft);
+  color: var(--app-accent-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .calendar-legend,
+  .calendar-toolbar,
+  .calendar-date-popup-content,
+  .popup-calendar-section,
+  .popup-upcoming-section
+) {
+  border-color: var(--app-border-color);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main .selected-holiday-detail {
+  border-color: var(--app-border-color);
+  background: var(--app-card-background);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .selected-leave-item,
+  .selected-timesheet-item,
+  .side-holiday-item
+) {
+  border-color: var(--app-border-color);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  h1,
+  h2,
+  h3,
+  h4,
+  th,
+  td,
+  label,
+  .dashboard-section-heading p,
+  .chart-card-header p,
+  .admin-dashboard-card-heading p,
+  .ts-table-heading p,
+  .leave-table-heading p,
+  .approval-panel-heading p,
+  .calendar-month-title
+) {
+  color: var(--app-heading-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(input, select, textarea) {
+  border-color: var(--app-border-color);
+  background-color: #171e2b;
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(input, select, textarea)::placeholder {
+  color: var(--app-muted-color);
+}
+
+.app-layout[data-theme="dark"] .app-main table,
+.app-layout[data-theme="dark"] .app-main tbody tr {
+  background-color: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-table,
+  .leave-table,
+  .approval-table
+) {
+  border-color: var(--app-border-color);
+  background-color: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-table thead,
+  .leave-table thead,
+  .approval-table thead
+) {
+  background-color: #293346;
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-table th,
+  .leave-table th,
+  .approval-table th
+) {
+  border-color: var(--app-border-color);
+  background-color: #293346;
+  color: #b7c2d2;
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-table td,
+  .leave-table td,
+  .approval-table td
+) {
+  border-color: var(--app-border-color);
+  background-color: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-table tbody tr:hover td,
+  .leave-table tbody tr:hover td,
+  .approval-table tbody tr:hover td
+) {
+  background-color: #293346;
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .chart-card-header,
+  .admin-dashboard-card-heading
+) {
+  border-color: var(--app-border-color);
+  background: var(--app-card-background);
+}
+
+.app-layout[data-theme="dark"] .app-main .chart-highlight {
+  border-color: var(--app-border-color);
+  background: #293346;
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .summary-value,
+  .summary-title,
+  .dashboard-date,
+  .admin-dashboard-summary article strong,
+  .admin-dashboard-summary article span,
+  .ts-summary-card h3,
+  .ts-summary-card p
+) {
+  color: var(--app-heading-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .dashboard-date,
+  .dashboard-status,
+  .admin-dashboard-filters,
+  .admin-dashboard-status,
+  .ts-search,
+  .ts-filter,
+  .leave-search,
+  .leave-filter,
+  .approval-search,
+  .approval-filter,
+  .approval-history-label,
+  .approval-export-button
+) {
+  border-color: var(--app-border-color);
+  background-color: #202838;
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .ts-search input,
+  .leave-search input,
+  .approval-search input,
+  .approval-filter select,
+  .ts-filter,
+  .leave-filter,
+  .admin-dashboard-filters .admin-dashboard-current-month
+) {
+  background-color: transparent;
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .sidebar {
+  background: var(--app-card-background);
+  border-color: var(--app-border-color);
+}
+
+.app-layout[data-theme="dark"] .sidebar-brand,
+.app-layout[data-theme="dark"] .sidebar-footer {
+  color: var(--app-heading-color);
+}
+
+.app-layout[data-theme="dark"] .sidebar-item,
+.app-layout[data-theme="dark"] .sidebar-toggle-btn {
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .sidebar-item:hover,
+.app-layout[data-theme="dark"] .sidebar-item.active,
+.app-layout[data-theme="dark"] .sidebar-footer:hover,
+.app-layout[data-theme="dark"] .sidebar-toggle-btn:hover {
+  border-color: var(--app-border-color);
+  background: var(--app-accent-soft);
+  color: var(--app-accent-color);
+}
+
+.app-layout[data-theme="dark"] .sidebar-toggle-btn,
+.app-layout[data-theme="dark"] .settings-reset-btn {
+  border-color: var(--app-border-color);
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .sidebar-footer,
+.app-layout[data-theme="dark"] .sidebar-bottom {
+  border-color: var(--app-border-color);
+}
+
+.app-layout[data-theme="dark"] .app-main .settings-mode-choice,
+.app-layout[data-theme="dark"] .app-main .settings-font-family-choice,
+.app-layout[data-theme="dark"] .app-main .settings-font-choice,
+.app-layout[data-theme="dark"] .app-main .settings-template-choice {
+  border-color: var(--app-border-color);
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+}
+
+.app-layout[data-theme="dark"] .app-main :is(
+  .settings-mode-choice.is-selected,
+  .settings-font-family-choice.is-selected,
+  .settings-font-choice.is-selected,
+  .settings-template-choice.is-selected
+) {
+  border-color: var(--app-accent-color);
+  background: var(--app-accent-soft);
+  color: var(--app-accent-color);
+}
+
+.network-status {
+  position: fixed;
+  z-index: 100000;
+  top: 14px;
+  left: 50%;
+  max-width: min(92vw, 560px);
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: 0 8px 26px rgba(20, 28, 48, 0.18);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.network-status.is-offline {
+  border-color: #efb4b8;
+  background: #fff1f2;
+  color: #a63d48;
+}
+
+.network-status.is-restored {
+  border-color: #a9dec9;
+  background: #eaf8f1;
+  color: #217554;
+}
+
+.app-error-screen {
+  width: 100%;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--app-page-background);
+  color: var(--app-body-color);
+  font-family: var(--app-font-family);
+  text-align: center;
+}
+
+.app-error-screen > div {
+  max-width: 500px;
+  padding: 34px;
+  border: 1px solid var(--app-border-color);
+  border-radius: var(--app-card-radius);
+  background: var(--app-card-background);
+  box-shadow: var(--app-card-shadow);
+}
+
+.app-error-screen h1 {
+  margin-bottom: 10px;
+  color: var(--app-heading-color);
+  font-size: 24px;
+}
+
+.app-error-screen p {
+  color: var(--app-muted-color);
+  line-height: 1.6;
+}
+
+.app-error-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.app-error-actions button {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid var(--app-accent-color);
+  border-radius: 8px;
+  background: var(--app-accent-color);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.app-error-actions button:last-child {
+  background: transparent;
+  color: var(--app-accent-color);
+}
+
+.app-main > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-main :is(
+  .leave-table-wrapper,
+  .approval-table-wrapper,
+  .ts-table-wrapper
+) {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
+  .app-main {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .app-layout {
+    display: block;
+  }
+
+  .app-main {
+    width: 100%;
+    height: calc(
+      100dvh - 124px -
+      env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px)
+    );
+    margin-top: calc(60px + env(safe-area-inset-top, 0px));
+    margin-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+  }
+
+  .app-main :is(input, select, textarea, button) {
+    max-width: 100%;
+  }
 }

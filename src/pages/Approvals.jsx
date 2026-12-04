@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Search, CheckCircle2, XCircle, Clock3, CalendarDays, Download,
   FileSpreadsheet,
-  FileClock, Eye, X, Check, History,
+  FileClock, Eye, X, Check, History, FileText, Image,
   BriefcaseBusiness, Filter
 } from "lucide-react";
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
 import { createExcelFile } from "../utils/timesheetExport.js";
+import LeaveDocumentPreview from "../components/LeaveDocumentPreview.jsx";
 import "./Approvals.css";
 
 async function approvalsRequest(path = "", { method = "GET", body, signal } = {}) {
@@ -16,7 +17,7 @@ async function approvalsRequest(path = "", { method = "GET", body, signal } = {}
     throw new Error("Please sign in again to access approvals.");
   }
 
-  const response = await fetch(apiUrl(`/approvals${path}`), {
+  const response = await authenticatedFetch(apiUrl(`/approvals${path}`), {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -113,6 +114,7 @@ export default function Approvals() {
   const [rejectRequest, setRejectRequest] = useState(null);
   const [error, setError] = useState("");
   const [savingId, setSavingId] = useState("");
+  const [documentPreview, setDocumentPreview] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -511,6 +513,22 @@ export default function Approvals() {
                         <Eye size={16} />
                       </button>
 
+                      {request.category === "Leave" && request.attachment && (
+                        <button
+                          className="action-view-document"
+                          title="View supporting document"
+                          aria-label={`View document ${request.attachment}`}
+                          onClick={() => setDocumentPreview({
+                            id: request.recordId,
+                            fileName: request.attachment
+                          })}
+                        >
+                          {/\.pdf$/i.test(request.attachment)
+                            ? <FileText size={16} />
+                            : <Image size={16} />}
+                        </button>
+                      )}
+
                       {request.status === "Pending" && (
                         <>
                           <button
@@ -648,6 +666,28 @@ export default function Approvals() {
                 <label>{selectedRequest.category === "Leave" ? "Reason" : "Description"}</label>
                 <strong>{selectedRequest.reason || "—"}</strong>
               </div>
+              {selectedRequest.category === "Leave" && (
+                <div className="detail-full">
+                  <label>Supporting Document</label>
+                  {selectedRequest.attachment ? (
+                    <button
+                      type="button"
+                      className="approval-document-open"
+                      onClick={() => setDocumentPreview({
+                        id: selectedRequest.recordId,
+                        fileName: selectedRequest.attachment
+                      })}
+                    >
+                      {/\.pdf$/i.test(selectedRequest.attachment)
+                        ? <FileText size={15} />
+                        : <Image size={15} />}
+                      <span>{selectedRequest.attachment}</span>
+                    </button>
+                  ) : (
+                    <strong>—</strong>
+                  )}
+                </div>
+              )}
             </div>
 
             {selectedRequest.category === "Timesheet" &&
@@ -728,6 +768,15 @@ export default function Approvals() {
             </div>
           </div>
         </div>
+      )}
+
+      {documentPreview && (
+        <LeaveDocumentPreview
+          key={documentPreview.id}
+          leaveId={documentPreview.id}
+          fileName={documentPreview.fileName}
+          onClose={() => setDocumentPreview(null)}
+        />
       )}
 
     </div>

@@ -14,8 +14,25 @@ function authenticate(request, response) {
   }
 
   try {
-    const claims = jwt.verify(token, process.env.JWT_SECRET);
-    if (!claims || typeof claims !== "object" || !claims.employeeId) {
+    const claims = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+    const validSessionId =
+      typeof claims?.sid === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        claims.sid
+      );
+    const validEmployeeId =
+      typeof claims?.employeeId === "string"
+        ? claims.employeeId.trim().length > 0
+        : Number.isSafeInteger(claims?.employeeId) && claims.employeeId > 0;
+    if (
+      !claims ||
+      typeof claims !== "object" ||
+      !validSessionId ||
+      !validEmployeeId ||
+      !Number.isFinite(claims.exp)
+    ) {
       response.status(401).json({ message: "Invalid or expired token" });
       return null;
     }
@@ -27,12 +44,27 @@ function authenticate(request, response) {
   }
 }
 
-async function loadPasswordChangeStatus(employeeId) {
+async function loadSessionStatus(employeeId, sessionId) {
   const [rows] = await pool.execute(
-    "SELECT must_change_password FROM employees WHERE employee_id = ? LIMIT 1",
-    [employeeId]
+    `SELECT e.must_change_password
+     FROM employees e
+     INNER JOIN employee_sessions s ON s.employee_id = e.employee_id
+     WHERE e.employee_id = ? AND s.session_id = ?
+       AND s.revoked_at IS NULL AND s.expires_at > UTC_TIMESTAMP()
+     LIMIT 1`,
+    [employeeId, sessionId]
   );
-  return rows[0]?.must_change_password;
+  if (rows.length === 0) return null;
+
+  await pool.execute(
+    `UPDATE employee_sessions
+     SET last_seen_at = UTC_TIMESTAMP()
+     WHERE session_id = ? AND employee_id = ?
+       AND last_seen_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)
+       AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP()`,
+    [sessionId, String(employeeId)]
+  );
+  return rows[0].must_change_password;
 }
 
 export async function requirePasswordChangeAuth(request, response, next) {
@@ -40,7 +72,13 @@ export async function requirePasswordChangeAuth(request, response, next) {
   if (!claims) return;
 
   try {
-    const mustChangePassword = await loadPasswordChangeStatus(claims.employeeId);
+    const mustChangePassword = await loadSessionStatus(
+      claims.employeeId,
+      claims.sid
+    );
+    if (mustChangePassword === null) {
+      return response.status(401).json({ message: "Invalid or expired session" });
+    }
     if (mustChangePassword !== 1 && mustChangePassword !== true) {
       return response.status(403).json({
         message: "Password change is not required for this account."
@@ -62,9 +100,12 @@ export default async function requireAuth(request, response, next) {
   if (!claims) return;
 
   try {
-    const mustChangePassword = await loadPasswordChangeStatus(claims.employeeId);
-    if (mustChangePassword === undefined) {
-      return response.status(401).json({ message: "Employee account not found" });
+    const mustChangePassword = await loadSessionStatus(
+      claims.employeeId,
+      claims.sid
+    );
+    if (mustChangePassword === null) {
+      return response.status(401).json({ message: "Invalid or expired session" });
     }
 
     if (Boolean(mustChangePassword) || claims.mustChangePassword === true) {

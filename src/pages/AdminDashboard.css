@@ -7,11 +7,10 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(ellipse at 5% 0%, rgba(117, 104, 232, 0.08), transparent 34%),
-    #f5f6fb;
-  color: #252a40;
-  font-family: Inter, "Segoe UI", sans-serif;
+  background: var(--app-page-background);
+  color: var(--app-body-color);
+  font-family: var(--app-font-family);
+  font-size: var(--app-body-font-size);
 }
 
 .admin-dashboard-header {
@@ -32,20 +31,21 @@
 
 .admin-dashboard-header h1 {
   margin: 6px 0 0;
-  font-size: 24px;
-  font-weight: 750;
-  letter-spacing: -0.8px;
+  color: var(--app-heading-color);
+  font-size: var(--app-page-title-size);
+  font-weight: var(--app-page-title-weight);
+  letter-spacing: -0.5px;
 }
 
 .admin-dashboard-header p {
   margin-top: 5px;
-  color: #8990a3;
-  font-size: 12px;
+  color: var(--app-muted-color);
+  font-size: var(--app-body-font-size);
 }
 
 .admin-dashboard-filters {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
   flex-shrink: 0;
   padding: 8px;
@@ -53,6 +53,14 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.88);
   box-shadow: 0 4px 14px rgba(34, 43, 76, 0.05);
+}
+
+.admin-dashboard-range-presets {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #f2f3f8;
 }
 
 .admin-dashboard-filters label {
@@ -104,17 +112,32 @@
   background: #6254d4;
 }
 
-.admin-dashboard-filters .admin-dashboard-current-month {
+.admin-dashboard-range-presets button {
+  min-height: 28px;
+  padding: 0 9px;
   border-color: #e6e8f0;
   background: #fff;
   color: #606a83;
   white-space: nowrap;
 }
 
-.admin-dashboard-filters .admin-dashboard-current-month:hover {
+.admin-dashboard-range-presets button:hover {
   border-color: #c9c4f6;
   background: #f7f6ff;
   color: #6254d4;
+}
+
+.admin-dashboard-range-presets button.active,
+.admin-dashboard-range-presets button.active:hover {
+  border-color: #7568e8;
+  background: #7568e8;
+  color: #fff;
+}
+
+.admin-dashboard-date-range {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
 }
 
 .admin-dashboard-range-error {
@@ -324,10 +347,22 @@
 @media (max-width: 540px) {
   .admin-dashboard-page {
     padding: 12px 10px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
 
   .admin-dashboard-charts {
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+    flex: none;
+  }
+
+  .admin-dashboard-card {
+    min-height: 240px;
+  }
+
+  .admin-dashboard-chart {
+    min-height: 180px;
   }
 
   .admin-dashboard-card-heading {
@@ -349,7 +384,7 @@
   }
 
   .admin-dashboard-header h1 {
-    font-size: 21px;
+    font-size: var(--app-page-title-size);
   }
 
   .admin-dashboard-header {
@@ -364,12 +399,19 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .admin-dashboard-filters input {
-    width: 100%;
-  }
-
+  .admin-dashboard-range-presets,
+  .admin-dashboard-date-range,
   .admin-dashboard-range-error {
     grid-column: 1 / -1;
+  }
+
+  .admin-dashboard-date-range {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  }
+
+  .admin-dashboard-filters input {
+    width: 100%;
   }
 
   .admin-dashboard-summary {

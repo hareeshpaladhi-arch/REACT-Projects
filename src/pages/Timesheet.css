@@ -8,7 +8,10 @@
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
-  background: #F5F6FA;
+  background: var(--app-page-background);
+  color: var(--app-body-color);
+  font-family: var(--app-font-family);
+  font-size: var(--app-body-font-size);
 }
 
 .timesheet-header {
@@ -27,14 +30,15 @@
 
 .timesheet-header h1 {
   margin: 4px 0;
-  color: #292D43;
-  font-size: 23px;
-  font-weight: 750;
+  color: var(--app-heading-color);
+  font-size: var(--app-page-title-size);
+  font-weight: var(--app-page-title-weight);
+  letter-spacing: -0.5px;
 }
 
 .timesheet-header p {
-  color: #9298A9;
-  font-size: 12px;
+  color: var(--app-muted-color);
+  font-size: var(--app-body-font-size);
 }
 
 .ts-header-actions {
@@ -419,6 +423,14 @@
   color: #786DF1;
 }
 
+.ts-view-btn {
+  color: var(--app-accent-color, #786df1);
+}
+
+.ts-view-btn:hover {
+  background: var(--app-accent-soft, #f0eeff);
+}
+
 .ts-edit-btn:hover {
   background: #F0EEFF;
 }
@@ -478,6 +490,37 @@
   margin-top: 5px;
   color: #9298A9;
   font-size: 11px;
+}
+
+.ts-view-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.ts-view-grid > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ts-view-grid > .full {
+  grid-column: 1 / -1;
+}
+
+.ts-view-grid label {
+  color: var(--app-muted-color, #8990a3);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.ts-view-grid strong {
+  color: var(--app-heading-color, #30344b);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .ts-close-btn {
@@ -672,6 +715,14 @@
 
   .ts-form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ts-view-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ts-view-grid > .full {
+    grid-column: auto;
   }
 
   .ts-form-group.full {

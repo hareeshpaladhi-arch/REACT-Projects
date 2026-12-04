@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCheck, X } from "lucide-react";
-import { apiUrl } from "../utils/api.js";
+import { Bell, CheckCheck, Trash2, X } from "lucide-react";
+import { apiUrl, authenticatedFetch } from "../utils/api.js";
 import "./NotificationCenter.css";
 
 async function notificationRequest(path = "", options = {}) {
@@ -9,7 +9,7 @@ async function notificationRequest(path = "", options = {}) {
     throw new Error("Please sign in again to view notifications.");
   }
 
-  const response = await fetch(apiUrl(`/notifications${path}`), {
+  const response = await authenticatedFetch(apiUrl(`/notifications${path}`), {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -118,6 +118,23 @@ export default function NotificationCenter() {
     }
   };
 
+  const clearReadNotifications = async () => {
+    setUpdating(true);
+    setError("");
+    try {
+      await notificationRequest("/read", { method: "DELETE" });
+      await refreshNotifications();
+    } catch (clearError) {
+      setError(
+        clearError instanceof Error
+          ? clearError.message
+          : "Unable to clear read notifications."
+      );
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   return (
     <div className="notification-center">
       <button
@@ -169,11 +186,27 @@ export default function NotificationCenter() {
                 <button
                   type="button"
                   className="notification-mark-all"
+                  aria-label="Mark all notifications as read"
                   onClick={markAllAsRead}
                   disabled={updating || unreadCount === 0}
                 >
                   <CheckCheck size={16} />
                   <span>Mark all read</span>
+                </button>
+                <button
+                  type="button"
+                  className="notification-clear-all"
+                  aria-label="Clear all read notifications"
+                  title={
+                    unreadCount > 0
+                      ? "Mark all notifications as read before clearing them"
+                      : "Clear all read notifications"
+                  }
+                  onClick={clearReadNotifications}
+                  disabled={updating || unreadCount > 0 || notifications.length === 0}
+                >
+                  <Trash2 size={15} />
+                  <span>Clear all</span>
                 </button>
                 <button
                   type="button"

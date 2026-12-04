@@ -54,6 +54,7 @@ function mapLeave(row) {
     to,
     days: Number(row.total_days) || 0,
     reason: row.reason || "",
+    attachment: row.task_document || null,
     submitted: submitted || from,
     submissionDateFallback: !submitted,
     status,
@@ -104,7 +105,8 @@ router.get("/", requireAuth, requireAdmin, async (_request, response) => {
     const [leaveRows, timesheetRows] = await Promise.all([
       pool.execute(
         `SELECT l.id, l.employee_username, l.leave_type, l.from_date,
-                l.to_date, l.total_days, l.reason, l.status, l.created_at AS submitted,
+                l.to_date, l.total_days, l.reason, l.task_document,
+                l.status, l.created_at AS submitted,
                 l.updated_at,
                 e.employee_id, e.employee_name, e.department
          FROM employee_leave l

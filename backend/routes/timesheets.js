@@ -193,7 +193,8 @@ router.put("/:id", requireAuth, async (request, response) => {
        SET work_date = ?, project_name = ?, task_title = ?,
            task_description = ?, check_in = ?, check_out = ?,
            break_minutes = ?, working_hours = ?, updated_date = CURRENT_TIMESTAMP
-       WHERE timesheet_id = ? AND employee_id = ?`,
+       WHERE timesheet_id = ? AND employee_id = ?
+         AND UPPER(COALESCE(status, 'PENDING')) <> 'APPROVED'`,
       [
         entry.date,
         entry.project,
@@ -209,6 +210,20 @@ router.put("/:id", requireAuth, async (request, response) => {
     );
 
     if (result.affectedRows === 0) {
+      const [approvedRows] = await pool.execute(
+        `SELECT timesheet_id
+         FROM employee_timesheet
+         WHERE timesheet_id = ? AND employee_id = ?
+           AND UPPER(COALESCE(status, 'PENDING')) = 'APPROVED'
+         LIMIT 1`,
+        [request.params.id, request.auth.employeeId]
+      );
+      if (approvedRows.length > 0) {
+        return response.status(409).json({
+          message: "Approved timesheet entries cannot be changed.",
+        });
+      }
+
       return response.status(404).json({ message: "Timesheet entry not found" });
     }
 
@@ -234,11 +249,26 @@ router.delete("/:id", requireAuth, async (request, response) => {
   try {
     const [result] = await pool.execute(
       `DELETE FROM employee_timesheet
-       WHERE timesheet_id = ? AND employee_id = ?`,
+       WHERE timesheet_id = ? AND employee_id = ?
+         AND UPPER(COALESCE(status, 'PENDING')) <> 'APPROVED'`,
       [request.params.id, request.auth.employeeId]
     );
 
     if (result.affectedRows === 0) {
+      const [approvedRows] = await pool.execute(
+        `SELECT timesheet_id
+         FROM employee_timesheet
+         WHERE timesheet_id = ? AND employee_id = ?
+           AND UPPER(COALESCE(status, 'PENDING')) = 'APPROVED'
+         LIMIT 1`,
+        [request.params.id, request.auth.employeeId]
+      );
+      if (approvedRows.length > 0) {
+        return response.status(409).json({
+          message: "Approved timesheet entries cannot be removed.",
+        });
+      }
+
       return response.status(404).json({ message: "Timesheet entry not found" });
     }
 

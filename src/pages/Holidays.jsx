@@ -1,10 +1,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Plus, CalendarDays, X,
-  Pencil, Trash2, MapPin, Clock3
+  ChevronLeft, ChevronRight, Plus, X,
+  Pencil, Trash2
 } from "lucide-react";
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
 import "./Holidays.css";
 
 const initialHolidays = [
@@ -32,17 +32,11 @@ const formatDate = value =>
     year: "numeric"
   });
 
-const getCalendarDays = (year, month) => {
-  const firstDay = new Date(year, month, 1);
-  const mondayOffset = (firstDay.getDay() + 6) % 7;
-  const start = new Date(year, month, 1 - mondayOffset);
-
-  return Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    return date;
-  });
-};
+const getCalendarDays = (year, month) =>
+  Array.from(
+    { length: new Date(year, month + 1, 0).getDate() },
+    (_, index) => new Date(year, month, index + 1)
+  );
 
 function getIsAdmin() {
   try {
@@ -71,8 +65,12 @@ export default function Holidays() {
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [holidays, setHolidays] = useState(initialHolidays);
   const [leaveApplications, setLeaveApplications] = useState([]);
+  const [timesheetEntries, setTimesheetEntries] = useState([]);
   const [leaveLoading, setLeaveLoading] = useState(true);
+  const [timesheetLoading, setTimesheetLoading] = useState(true);
   const [calendarError, setCalendarError] = useState("");
+  const [timesheetError, setTimesheetError] = useState("");
+  const [showDatePopup, setShowDatePopup] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [selectedDate, setSelectedDate] = useState(dateKey(today));
@@ -89,6 +87,16 @@ export default function Holidays() {
     () => getCalendarDays(currentYear, currentMonth),
     [currentYear, currentMonth]
   );
+  const calendarCells = useMemo(() => {
+    const leadingBlanks = (new Date(currentYear, currentMonth, 1).getDay() + 6) % 7;
+    const cells = [...Array(leadingBlanks).fill(null), ...calendarDays];
+
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+
+    return cells;
+  }, [calendarDays, currentYear, currentMonth]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,7 +116,7 @@ export default function Holidays() {
           startDate: dateKey(calendarDays[0]),
           endDate: dateKey(calendarDays[calendarDays.length - 1]),
         });
-        const response = await fetch(
+        const response = await authenticatedFetch(
           apiUrl(`/holidays/applications?${query}`),
           {
             headers: { Authorization: `Bearer ${token}` },
@@ -155,14 +163,60 @@ export default function Holidays() {
     return () => controller.abort();
   }, [calendarDays]);
 
-  const monthHolidays = useMemo(
-    () => holidays.filter(item => {
-      const date = new Date(`${item.date}T00:00:00`);
-      return date.getMonth() === currentMonth &&
-        date.getFullYear() === currentYear;
-    }),
-    [holidays, currentMonth, currentYear]
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadTimesheets() {
+      setTimesheetLoading(true);
+      setTimesheetError("");
+
+      try {
+        const token = localStorage.getItem("authToken");
+        if (!token) {
+          throw new Error("Please sign in again to view timesheets.");
+        }
+
+        const response = await authenticatedFetch(apiUrl("/timesheets"), {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+
+        if (!response.headers.get("content-type")?.includes("application/json")) {
+          throw new Error(
+            `Timesheet calendar API returned a non-JSON response (HTTP ${response.status}) from ${API_BASE_URL}.`
+          );
+        }
+
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "Unable to load timesheets for the calendar.");
+        }
+        if (!Array.isArray(result)) {
+          throw new Error("The calendar API returned invalid timesheet data.");
+        }
+
+        setTimesheetEntries(result);
+      } catch (loadError) {
+        if (loadError.name !== "AbortError") {
+          setTimesheetEntries([]);
+          setTimesheetError(
+            loadError instanceof TypeError
+              ? "Unable to connect to the server. Check that the backend is running."
+              : loadError instanceof Error
+                ? loadError.message
+                : "Unable to load timesheets for the calendar."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setTimesheetLoading(false);
+        }
+      }
+    }
+
+    loadTimesheets();
+    return () => controller.abort();
+  }, []);
 
   const upcomingHolidays = useMemo(() => {
     const todayKey = dateKey(today);
@@ -207,14 +261,21 @@ export default function Holidays() {
     return map;
   }, [calendarDays, leaveApplications]);
 
+  const timesheetMap = useMemo(() => {
+    const map = {};
+    timesheetEntries.forEach(entry => {
+      if (typeof entry.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) {
+        return;
+      }
+      if (!map[entry.date]) map[entry.date] = [];
+      map[entry.date].push(entry);
+    });
+    return map;
+  }, [timesheetEntries]);
+
   const selectedDayHolidays = holidayMap[selectedDate] || [];
   const selectedDayApplications = leaveApplicationMap[selectedDate] || [];
-  const monthStart = `${currentYear}-${pad(currentMonth + 1)}-01`;
-  const monthEnd = dateKey(new Date(currentYear, currentMonth + 1, 0));
-  const monthlyApplicationCount = leaveApplications.filter(
-    application => application.from <= monthEnd && application.to >= monthStart
-  ).length;
-
+  const selectedDayTimesheets = timesheetMap[selectedDate] || [];
   const goToPreviousMonth = () => {
     const date = new Date(currentYear, currentMonth - 1, 1);
     setCurrentMonth(date.getMonth());
@@ -237,6 +298,7 @@ export default function Holidays() {
   };
 
   const openAddModal = (date = selectedDate) => {
+    setShowDatePopup(false);
     setEditingId(null);
     setForm({
       name: "",
@@ -249,6 +311,7 @@ export default function Holidays() {
   };
 
   const openEditModal = holiday => {
+    setShowDatePopup(false);
     setEditingId(holiday.id);
     setForm({
       name: holiday.name,
@@ -312,6 +375,7 @@ export default function Holidays() {
   const selectDay = date => {
     setSelectedDate(dateKey(date));
     setSelectedHoliday(null);
+    setShowDatePopup(true);
   };
 
   const monthName = new Date(
@@ -321,20 +385,9 @@ export default function Holidays() {
 
   return (
     <div className="holidays-page">
-
-      <div className="holidays-header">
-        <div>
-          <h1>Holiday Calendar</h1>
-          <p>View organization holidays and leave applications.</p>
-        </div>
-
-        {isAdmin && (
-          <button className="holiday-add-btn" onClick={() => openAddModal()}>
-            <Plus size={16} />
-            Add Holiday
-          </button>
-        )}
-      </div>
+      <header className="calendar-page-header">
+        <h1>Calendar</h1>
+      </header>
 
       <div className="holiday-calendar-layout">
 
@@ -342,37 +395,41 @@ export default function Holidays() {
 
           <div className="calendar-toolbar">
             <div className="calendar-month-title">
-              <CalendarDays size={21} />
-              <div>
-                <h2>{monthName} {currentYear}</h2>
-                <span>
-                  {monthHolidays.length} holidays · {monthlyApplicationCount} leave applications
-                </span>
-              </div>
+              <h2>{monthName} {currentYear}</h2>
             </div>
 
-            <div className="calendar-navigation">
-              <button onClick={goToToday} className="today-btn">
-                Today
-              </button>
-              <button onClick={goToPreviousMonth} title="Previous month">
-                <ChevronLeft size={18} />
-              </button>
-              <button onClick={goToNextMonth} title="Next month">
-                <ChevronRight size={18} />
-              </button>
+            <div className="calendar-toolbar-actions">
+              {isAdmin && (
+                <button className="holiday-add-btn" onClick={() => openAddModal()}>
+                  <Plus size={15} />
+                  Add Holiday
+                </button>
+              )}
+              <div className="calendar-navigation">
+                <button onClick={goToToday} className="today-btn">
+                  Today
+                </button>
+                <button onClick={goToPreviousMonth} title="Previous month">
+                  <ChevronLeft size={18} />
+                </button>
+                <button onClick={goToNextMonth} title="Next month">
+                  <ChevronRight size={18} />
+                </button>
+              </div>
             </div>
           </div>
 
           {calendarError && (
             <p className="calendar-error" role="alert">{calendarError}</p>
           )}
+          {timesheetError && (
+            <p className="calendar-error" role="alert">{timesheetError}</p>
+          )}
 
           <div className="calendar-legend">
-            <span><i className="legend-dot national" /> National</span>
-            <span><i className="legend-dot festival" /> Festival</span>
-            <span><i className="legend-dot company" /> Company</span>
+            <span><i className="legend-dot holiday" /> Holiday</span>
             <span><i className="legend-dot leave-application" /> Leave</span>
+            <span><i className="legend-dot timesheet" /> Timesheet</span>
           </div>
 
           <div className="full-calendar">
@@ -383,21 +440,35 @@ export default function Holidays() {
               ))}
             </div>
 
-            <div className="calendar-grid">
-              {calendarDays.map((date, index) => {
+            <div
+              className="calendar-grid"
+              style={{
+                gridTemplateRows: `repeat(${calendarCells.length / 7}, minmax(0, 1fr))`
+              }}
+            >
+              {calendarCells.map((date, index) => {
+                if (!date) {
+                  return (
+                    <div
+                      key={`blank-${index}`}
+                      className="calendar-day blank-day"
+                      aria-hidden="true"
+                    />
+                  );
+                }
+
                 const key = dateKey(date);
-                const isCurrentMonth = date.getMonth() === currentMonth;
                 const isToday = key === dateKey(today);
                 const isSelected = key === selectedDate;
                 const dayHolidays = holidayMap[key] || [];
                 const dayApplications = leaveApplicationMap[key] || [];
+                const dayTimesheets = timesheetMap[key] || [];
 
                 return (
                   <div
                     key={index}
                     className={[
                       "calendar-day",
-                      !isCurrentMonth ? "outside-month" : "",
                       isToday ? "today" : "",
                       isSelected ? "selected-day" : ""
                     ].join(" ")}
@@ -415,7 +486,7 @@ export default function Holidays() {
                       {dayHolidays.map(holiday => (
                         <button
                           key={holiday.id}
-                          className={`holiday-event ${holiday.type.toLowerCase()}`}
+                          className="holiday-event"
                           title={`${holiday.name} · ${holiday.type}`}
                           onClick={event => {
                             event.stopPropagation();
@@ -447,6 +518,21 @@ export default function Holidays() {
                           </span>
                         </button>
                       ))}
+
+                      {dayTimesheets.map(entry => (
+                        <button
+                          key={entry.id}
+                          className="timesheet-event"
+                          title={`${entry.project} · ${entry.task} · ${entry.hours} hours · ${entry.status}`}
+                          onClick={event => {
+                            event.stopPropagation();
+                            selectDay(date);
+                          }}
+                        >
+                          <span>{entry.project || "Timesheet"}</span>
+                          <span className="timesheet-event-hours">{entry.hours}h</span>
+                        </button>
+                      ))}
                     </div>
 
                     {isAdmin && (
@@ -467,35 +553,46 @@ export default function Holidays() {
             </div>
           </div>
 
-          <div className="calendar-footer">
-            <span>
-              {isAdmin
-                ? "Double-click a date or use + to add a holiday."
-                : "Select a date to view its holidays and leave applications."}
-            </span>
-            <span>{holidays.length} holidays configured</span>
-          </div>
         </section>
 
-        <aside className="holiday-side-panel">
+      </div>
 
-          <section className="holiday-side-card selected-date-card">
-            <div className="side-card-heading">
+      {showDatePopup && (
+        <div
+          className="calendar-date-overlay"
+          onClick={() => setShowDatePopup(false)}
+        >
+          <section
+            className="calendar-date-popup"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-date-popup-title"
+            onClick={event => event.stopPropagation()}
+          >
+            <header className="calendar-date-popup-header">
               <div>
                 <span className="side-eyebrow">SELECTED DATE</span>
-                <h3>{formatDate(selectedDate)}</h3>
+                <h2 id="calendar-date-popup-title">{formatDate(selectedDate)}</h2>
               </div>
-              <CalendarDays size={19} />
-            </div>
+              <button
+                type="button"
+                className="calendar-date-popup-close"
+                aria-label="Close date details"
+                onClick={() => setShowDatePopup(false)}
+              >
+                <X size={19} />
+              </button>
+            </header>
 
-            <div className="selected-date-content">
+            <div className="calendar-date-popup-content">
               {selectedDayHolidays.length > 0 && (
-                <div className="selected-date-holidays">
+                <section className="popup-calendar-section">
                   <span className="side-eyebrow">HOLIDAYS</span>
                   {selectedDayHolidays.map(item => (
                     <button
                       key={item.id}
                       className="side-holiday-item"
+                      title={`${item.name} · ${item.type}`}
                       onClick={() => setSelectedHoliday(item)}
                     >
                       <span className={`legend-dot ${item.type.toLowerCase()}`} />
@@ -503,7 +600,7 @@ export default function Holidays() {
                       <ChevronRight size={14} />
                     </button>
                   ))}
-                </div>
+                </section>
               )}
 
               {selectedHoliday && (
@@ -527,7 +624,7 @@ export default function Holidays() {
               )}
 
               {selectedDayApplications.length > 0 && (
-                <div className="selected-leave-list">
+                <section className="selected-leave-list popup-calendar-section">
                   <span className="side-eyebrow">
                     LEAVE APPLICATIONS ({selectedDayApplications.length})
                   </span>
@@ -537,12 +634,10 @@ export default function Holidays() {
                       key={`${application.id}-${selectedDate}`}
                     >
                       <div className="selected-leave-info">
-                        <strong>
+                        <strong title={isAdmin ? application.employeeName : application.type}>
                           {isAdmin ? application.employeeName : application.type}
                         </strong>
-                        <span>
-                          {isAdmin ? application.type : "Leave dates"}
-                        </span>
+                        <span>{isAdmin ? application.type : "Leave dates"}</span>
                         <small>
                           {formatDate(application.from)} – {formatDate(application.to)}
                         </small>
@@ -552,21 +647,46 @@ export default function Holidays() {
                       </span>
                     </div>
                   ))}
-                </div>
+                </section>
               )}
 
-              {leaveLoading && (
-                <p className="selected-date-status">Loading leave applications...</p>
+              {selectedDayTimesheets.length > 0 && (
+                <section className="selected-timesheet-list popup-calendar-section">
+                  <span className="side-eyebrow">
+                    TIMESHEETS ({selectedDayTimesheets.length})
+                  </span>
+                  {selectedDayTimesheets.map(entry => (
+                    <div className="selected-timesheet-item" key={entry.id}>
+                      <div className="selected-leave-info">
+                        <strong title={entry.project || "Timesheet"}>
+                          {entry.project || "Timesheet"}
+                        </strong>
+                        <span title={entry.task}>{entry.task}</span>
+                        <small>{entry.hours} hours · {entry.status}</small>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              )}
+
+              {(leaveLoading || timesheetLoading) && (
+                <p className="selected-date-status">Loading calendar entries...</p>
               )}
 
               {!leaveLoading &&
+                !timesheetLoading &&
                 !calendarError &&
+                !timesheetError &&
                 selectedDayHolidays.length === 0 &&
-                selectedDayApplications.length === 0 && (
+                selectedDayApplications.length === 0 &&
+                selectedDayTimesheets.length === 0 && (
                   <p className="selected-date-status">
-                    No holiday or leave application on this date.
+                    No holiday, leave, or timesheet on this date.
                   </p>
                 )}
+
+              {calendarError && <p className="calendar-error" role="alert">{calendarError}</p>}
+              {timesheetError && <p className="calendar-error" role="alert">{timesheetError}</p>}
 
               {isAdmin && (
                 <button
@@ -576,58 +696,44 @@ export default function Holidays() {
                   <Plus size={14} /> Add holiday
                 </button>
               )}
+
+              <section className="popup-calendar-section popup-upcoming-section">
+                <span className="side-eyebrow">UPCOMING HOLIDAYS</span>
+                {upcomingHolidays.length ? upcomingHolidays.map(item => (
+                  <button
+                    key={item.id}
+                    className="upcoming-item"
+                    title={`${item.name} · ${item.type} · ${formatDate(item.date)}`}
+                    onClick={() => {
+                      const date = new Date(`${item.date}T00:00:00`);
+                      setCurrentMonth(date.getMonth());
+                      setCurrentYear(date.getFullYear());
+                      setSelectedDate(item.date);
+                      setSelectedHoliday(item);
+                    }}
+                  >
+                    <div className="upcoming-date">
+                      <strong>{new Date(`${item.date}T00:00:00`).getDate()}</strong>
+                      <span>
+                        {new Date(`${item.date}T00:00:00`).toLocaleDateString("en-IN", {
+                          month: "short"
+                        })}
+                      </span>
+                    </div>
+                    <div className="upcoming-info">
+                      <strong>{item.name}</strong>
+                      <span>{item.type}</span>
+                    </div>
+                    <ChevronRight size={14} />
+                  </button>
+                )) : (
+                  <p className="no-upcoming">No upcoming holidays.</p>
+                )}
+              </section>
             </div>
           </section>
-
-          <section className="holiday-side-card upcoming-card">
-            <div className="upcoming-heading">
-              <div>
-                <span className="side-eyebrow">PLAN AHEAD</span>
-                <h3>Upcoming Holidays</h3>
-              </div>
-              <Clock3 size={18} />
-            </div>
-
-            <div className="upcoming-list">
-              {upcomingHolidays.length ? upcomingHolidays.map(item => (
-                <button
-                  key={item.id}
-                  className="upcoming-item"
-                  onClick={() => {
-                    const date = new Date(`${item.date}T00:00:00`);
-                    setCurrentMonth(date.getMonth());
-                    setCurrentYear(date.getFullYear());
-                    setSelectedDate(item.date);
-                    setSelectedHoliday(item);
-                  }}
-                >
-                  <div className="upcoming-date">
-                    <strong>{new Date(`${item.date}T00:00:00`).getDate()}</strong>
-                    <span>
-                      {new Date(`${item.date}T00:00:00`).toLocaleDateString("en-IN", {
-                        month: "short"
-                      })}
-                    </span>
-                  </div>
-                  <div className="upcoming-info">
-                    <strong>{item.name}</strong>
-                    <span>{item.type}</span>
-                  </div>
-                  <ChevronRight size={14} />
-                </button>
-              )) : (
-                <p className="no-upcoming">No upcoming holidays.</p>
-              )}
-            </div>
-          </section>
-
-          <div className="holiday-side-note">
-            <MapPin size={15} />
-            <span>Holiday calendar · India</span>
-          </div>
-
-        </aside>
-      </div>
+        </div>
+      )}
 
       {isAdmin && showModal && (
         <div className="holiday-modal-overlay" onClick={() => setShowModal(false)}>

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LockKeyhole } from "lucide-react";
-import { apiUrl } from "../utils/api.js";
+import { apiUrl, authenticatedFetch } from "../utils/api.js";
+import { clearAuthSession } from "../utils/authSession.js";
 import "./Login.css";
 
 export default function ChangePassword() {
@@ -28,7 +29,7 @@ export default function ChangePassword() {
     setLoading(true);
 
     try {
-      const response = await fetch(apiUrl("/auth/change-password"), {
+      const response = await authenticatedFetch(apiUrl("/auth/change-password"), {
         method: "POST",
         headers: {
           Authorization: `Bearer ${localStorage.getItem("authToken")}`,
@@ -63,10 +64,7 @@ export default function ChangePassword() {
   };
 
   const handleSignOut = () => {
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("mustChangePassword");
-    localStorage.removeItem("currentEmployee");
-    sessionStorage.clear();
+    clearAuthSession();
     navigate("/login", { replace: true });
   };
 

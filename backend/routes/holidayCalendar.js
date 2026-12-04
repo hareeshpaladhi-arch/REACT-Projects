@@ -41,66 +41,40 @@ router.get("/applications", requireAuth, async (request, response) => {
     });
   }
 
-  const isAdmin =
-    String(request.auth.role || "").trim().toLowerCase() === "admin";
-
   try {
-    let rows;
+    const [employees] = await pool.execute(
+      `SELECT employee_id, employee_name, email
+       FROM employees
+       WHERE employee_id = ?
+       LIMIT 1`,
+      [request.auth.employeeId]
+    );
 
-    if (isAdmin) {
-      [rows] = await pool.execute(
-        `SELECT l.id, l.employee_username, l.leave_type,
-                DATE_FORMAT(l.from_date, '%Y-%m-%d') AS from_date,
-                DATE_FORMAT(l.to_date, '%Y-%m-%d') AS to_date,
-                l.status, e.employee_id, e.employee_name
-         FROM employee_leave l
-         LEFT JOIN employees e
-           ON e.email COLLATE utf8mb4_unicode_ci =
-              l.employee_username COLLATE utf8mb4_unicode_ci
-           OR CAST(e.employee_id AS CHAR) COLLATE utf8mb4_unicode_ci =
-              l.employee_username COLLATE utf8mb4_unicode_ci
-           OR e.employee_name COLLATE utf8mb4_unicode_ci =
-              l.employee_username COLLATE utf8mb4_unicode_ci
-         WHERE l.from_date <= ? AND l.to_date >= ?
-         ORDER BY l.from_date, e.employee_name, l.id`,
-        [endDate, startDate]
-      );
-    } else {
-      const [employees] = await pool.execute(
-        `SELECT employee_id, employee_name, email
-         FROM employees
-         WHERE employee_id = ?
-         LIMIT 1`,
-        [request.auth.employeeId]
-      );
-
-      if (employees.length === 0) {
-        return response.status(404).json({ message: "Employee not found" });
-      }
-
-      const employee = employees[0];
-      [rows] = await pool.execute(
-        `SELECT id, employee_username, leave_type,
-                DATE_FORMAT(from_date, '%Y-%m-%d') AS from_date,
-                DATE_FORMAT(to_date, '%Y-%m-%d') AS to_date, status
-         FROM employee_leave
-         WHERE employee_username IN (?, ?, ?)
-           AND from_date <= ? AND to_date >= ?
-         ORDER BY from_date, id`,
-        [
-          employee.employee_id,
-          employee.email,
-          employee.employee_name,
-          endDate,
-          startDate,
-        ]
-      );
+    if (employees.length === 0) {
+      return response.status(404).json({ message: "Employee not found" });
     }
+
+    const employee = employees[0];
+    const [rows] = await pool.execute(
+      `SELECT id, employee_username, leave_type,
+              DATE_FORMAT(from_date, '%Y-%m-%d') AS from_date,
+              DATE_FORMAT(to_date, '%Y-%m-%d') AS to_date, status
+       FROM employee_leave
+       WHERE employee_username IN (?, ?)
+         AND from_date <= ? AND to_date >= ?
+       ORDER BY from_date, id`,
+      [
+        employee.employee_id,
+        employee.email,
+        endDate,
+        startDate,
+      ]
+    );
 
     response.json(rows.map(row => ({
       id: String(row.id),
-      employeeId: String(row.employee_id || row.employee_username || ""),
-      employeeName: row.employee_name || row.employee_username || "Employee",
+      employeeId: String(employee.employee_id),
+      employeeName: employee.employee_name || "Employee",
       type: row.leave_type || "Leave",
       from: row.from_date,
       to: row.to_date,

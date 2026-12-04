@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Plus, Search, Pencil, Trash2, Clock3, CalendarDays,
-  CheckCircle2, Timer, X, Save, Download, FileSpreadsheet
+  CheckCircle2, Timer, X, Save, Download, FileSpreadsheet, Eye
 } from "lucide-react";
 import {
   createExcelFile,
@@ -10,7 +10,7 @@ import {
   exportColumns,
   getTimesheetExportRows
 } from "../utils/timesheetExport.js";
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
 import "./Timesheet.css";
 
 async function timesheetRequest(path, { method = "GET", body, signal } = {}) {
@@ -19,7 +19,7 @@ async function timesheetRequest(path, { method = "GET", body, signal } = {}) {
     throw new Error("Please sign in again to access your timesheets.");
   }
 
-  const response = await fetch(apiUrl(`/timesheets${path}`), {
+  const response = await authenticatedFetch(apiUrl(`/timesheets${path}`), {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -75,6 +75,7 @@ export default function Timesheet() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [deleteId, setDeleteId] = useState(null);
+  const [viewingEntry, setViewingEntry] = useState(null);
   const [error, setError] = useState("");
   const [pageError, setPageError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -455,22 +456,36 @@ export default function Timesheet() {
                   </td>
 
                   <td>
-                    <div className="ts-actions">
-                      <button
-                        title="Edit"
-                        className="ts-edit-btn"
-                        onClick={() => openEdit(item)}
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        title="Delete"
-                        className="ts-delete-btn"
-                        onClick={() => setDeleteId(item.id)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
+                    {item.status === "Approved" ? (
+                      <div className="ts-actions">
+                        <button
+                          type="button"
+                          title="View approved timesheet"
+                          aria-label="View approved timesheet details"
+                          className="ts-view-btn"
+                          onClick={() => setViewingEntry(item)}
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ts-actions">
+                        <button
+                          title="Edit"
+                          className="ts-edit-btn"
+                          onClick={() => openEdit(item)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          title="Delete"
+                          className="ts-delete-btn"
+                          onClick={() => setDeleteId(item.id)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -638,6 +653,86 @@ export default function Timesheet() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {viewingEntry && (
+        <div
+          className="ts-modal-overlay"
+          onClick={() => setViewingEntry(null)}
+        >
+          <div
+            className="ts-modal ts-view-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="timesheet-view-title"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="ts-modal-header">
+              <div>
+                <span className="timesheet-eyebrow">WORK LOG MANAGEMENT</span>
+                <h2 id="timesheet-view-title">Approved Timesheet Details</h2>
+                <p>View the details of this approved work entry.</p>
+              </div>
+              <button
+                type="button"
+                className="ts-close-btn"
+                aria-label="Close timesheet details"
+                onClick={() => setViewingEntry(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="ts-view-grid">
+              <div>
+                <label>Work Date</label>
+                <strong>{formatDate(viewingEntry.date)}</strong>
+              </div>
+              <div>
+                <label>Status</label>
+                <strong>{viewingEntry.status}</strong>
+              </div>
+              <div>
+                <label>Project</label>
+                <strong>{viewingEntry.project}</strong>
+              </div>
+              <div>
+                <label>Task</label>
+                <strong>{viewingEntry.task}</strong>
+              </div>
+              <div className="full">
+                <label>Description</label>
+                <strong>{viewingEntry.description || "—"}</strong>
+              </div>
+              <div>
+                <label>Start Time</label>
+                <strong>{viewingEntry.startTime}</strong>
+              </div>
+              <div>
+                <label>End Time</label>
+                <strong>{viewingEntry.endTime}</strong>
+              </div>
+              <div>
+                <label>Break</label>
+                <strong>{viewingEntry.breakTime} min</strong>
+              </div>
+              <div>
+                <label>Working Hours</label>
+                <strong>{formatHours(viewingEntry.hours)}</strong>
+              </div>
+            </div>
+
+            <div className="ts-modal-footer">
+              <button
+                type="button"
+                className="ts-cancel-btn"
+                onClick={() => setViewingEntry(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

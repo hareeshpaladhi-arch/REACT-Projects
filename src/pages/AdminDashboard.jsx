@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LayoutDashboard } from "lucide-react";
 import ReactECharts from "echarts-for-react";
-import { API_BASE_URL, apiUrl } from "../utils/api.js";
+import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
 import "./AdminDashboard.css";
 
 function formatNumber(value) {
@@ -55,9 +55,10 @@ function escapeTooltipText(value) {
   });
 }
 
-export default function AdminDashboard() {
+export default function AdminDashboard({ isDark = false }) {
   const [dateRange, setDateRange] = useState(getCurrentMonthRange);
   const [appliedRange, setAppliedRange] = useState(dateRange);
+  const [rangeMode, setRangeMode] = useState("current-month");
   const [rangeError, setRangeError] = useState("");
   const [dashboard, setDashboard] = useState({
     timesheets: [],
@@ -81,7 +82,7 @@ export default function AdminDashboard() {
         }
 
         const query = new URLSearchParams(appliedRange);
-        const response = await fetch(apiUrl(`/dashboard/admin?${query}`), {
+        const response = await authenticatedFetch(apiUrl(`/dashboard/admin?${query}`), {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
@@ -137,8 +138,14 @@ export default function AdminDashboard() {
   function showCurrentMonth() {
     const currentMonth = getCurrentMonthRange();
     setDateRange(currentMonth);
-    setRangeError("");
     setAppliedRange(currentMonth);
+    setRangeMode("current-month");
+    setRangeError("");
+  }
+
+  function showCustomRange() {
+    setRangeMode("custom");
+    setRangeError("");
   }
 
   const totalHours = dashboard.timesheets.reduce(
@@ -176,9 +183,16 @@ export default function AdminDashboard() {
     (maximum, entry) => Math.max(maximum, entry.entries),
     1
   );
+  const chartLabelColor = isDark ? "#b1bdce" : "#9298AA";
+  const chartMutedColor = isDark ? "#a3afc0" : "#8990A3";
+  const chartGridColor = isDark ? "#354155" : "#ECEEF4";
   const timesheetOption = {
+    backgroundColor: isDark ? "#202838" : "transparent",
     tooltip: {
       position: "top",
+      backgroundColor: isDark ? "#141a27" : "#ffffff",
+      borderColor: isDark ? "#354155" : "#e5e9f2",
+      textStyle: { color: isDark ? "#f0f3f9" : "#30364f" },
       formatter: params => {
         const [dateIndex, employeeIndex, entries] = params.data.value;
         const employee = dashboard.timesheets[employeeIndex];
@@ -212,22 +226,31 @@ export default function AdminDashboard() {
       itemWidth: 120,
       itemHeight: 10,
       text: ["More entries", "None"],
-      textStyle: { color: "#8990A3", fontSize: 9 },
-      inRange: { color: ["#F1F0FF", "#B6AEF3", "#7568E8"] },
+      textStyle: { color: chartMutedColor, fontSize: 9 },
+      inRange: {
+        color: isDark
+          ? ["#293346", "#665bbd", "#a59af6"]
+          : ["#F1F0FF", "#B6AEF3", "#7568E8"]
+      },
     },
     grid: { left: 12, right: 12, top: 12, bottom: 52, containLabel: true },
     xAxis: {
       type: "category",
       data: dateLabels,
       axisLabel: {
-        color: "#9298AA",
+        color: chartLabelColor,
         fontSize: 9,
         rotate: dateLabels.length > 14 ? 35 : 0,
         formatter: formatDayLabel,
       },
       axisLine: { show: false },
       axisTick: { show: false },
-      splitArea: { show: true },
+      splitArea: {
+        show: true,
+        areaStyle: {
+          color: isDark ? ["#202838", "#252f40"] : ["#ffffff", "#f8f8fc"]
+        }
+      },
     },
     yAxis: {
       type: "category",
@@ -236,21 +259,29 @@ export default function AdminDashboard() {
         employee => employee.employeeName || employee.employeeId
       ),
       axisLabel: {
-        color: "#68748B",
+        color: isDark ? "#c4ccda" : "#68748B",
         fontSize: 10,
         width: 110,
         overflow: "truncate",
       },
       axisLine: { show: false },
       axisTick: { show: false },
-      splitArea: { show: true },
+      splitArea: {
+        show: true,
+        areaStyle: {
+          color: isDark ? ["#202838", "#252f40"] : ["#ffffff", "#f8f8fc"]
+        }
+      },
     },
     series: [
       {
         name: "Timesheet entries",
         type: "heatmap",
         data: fillData,
-        itemStyle: { borderWidth: 2, borderColor: "#fff" },
+        itemStyle: {
+          borderWidth: 2,
+          borderColor: isDark ? "#202838" : "#fff"
+        },
         emphasis: {
           itemStyle: {
             shadowBlur: 6,
@@ -261,8 +292,12 @@ export default function AdminDashboard() {
     ],
   };
   const leaveOption = {
+    backgroundColor: isDark ? "#202838" : "transparent",
     tooltip: {
       trigger: "axis",
+      backgroundColor: isDark ? "#141a27" : "#ffffff",
+      borderColor: isDark ? "#354155" : "#e5e9f2",
+      textStyle: { color: isDark ? "#f0f3f9" : "#30364f" },
       axisPointer: { type: "shadow" },
       formatter: params => [
         params[0]?.axisValue,
@@ -273,23 +308,23 @@ export default function AdminDashboard() {
     },
     legend: {
       top: 0,
-      textStyle: { color: "#7F879A", fontSize: 11 },
+      textStyle: { color: chartLabelColor, fontSize: 11 },
     },
     grid: { left: 12, right: 24, top: 42, bottom: 12, containLabel: true },
     xAxis: {
       type: "value",
       name: "Requests",
-      nameTextStyle: { color: "#8990A3", fontSize: 10 },
-      axisLabel: { color: "#9298AA", fontSize: 10 },
+      nameTextStyle: { color: chartMutedColor, fontSize: 10 },
+      axisLabel: { color: chartLabelColor, fontSize: 10 },
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: "#ECEEF4", type: "dashed" } },
+      splitLine: { lineStyle: { color: chartGridColor, type: "dashed" } },
     },
     yAxis: {
       type: "category",
       inverse: true,
       data: dashboard.leaves.map(leave => leave.type),
-      axisLabel: { color: "#68748B", fontSize: 11 },
+      axisLabel: { color: isDark ? "#c4ccda" : "#68748B", fontSize: 11 },
       axisLine: { show: false },
       axisTick: { show: false },
     },
@@ -338,40 +373,59 @@ export default function AdminDashboard() {
           onSubmit={applyDateRange}
           aria-label="Timesheet date range"
         >
-          <label>
-            <span>From</span>
-            <input
-              type="date"
-              value={dateRange.startDate}
-              onChange={event =>
-                setDateRange(current => ({
-                  ...current,
-                  startDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <label>
-            <span>To</span>
-            <input
-              type="date"
-              value={dateRange.endDate}
-              onChange={event =>
-                setDateRange(current => ({
-                  ...current,
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <button type="submit">Apply</button>
-          <button
-            type="button"
-            className="admin-dashboard-current-month"
-            onClick={showCurrentMonth}
+          <div
+            className="admin-dashboard-range-presets"
+            role="group"
+            aria-label="Select dashboard date range"
           >
-            Current month
-          </button>
+            <button
+              type="button"
+              className={rangeMode === "current-month" ? "active" : ""}
+              aria-pressed={rangeMode === "current-month"}
+              onClick={showCurrentMonth}
+            >
+              Current month
+            </button>
+            <button
+              type="button"
+              className={rangeMode === "custom" ? "active" : ""}
+              aria-pressed={rangeMode === "custom"}
+              onClick={showCustomRange}
+            >
+              Custom
+            </button>
+          </div>
+          {rangeMode === "custom" && (
+            <div className="admin-dashboard-date-range">
+              <label>
+                <span>From</span>
+                <input
+                  type="date"
+                  value={dateRange.startDate}
+                  onChange={event =>
+                    setDateRange(current => ({
+                      ...current,
+                      startDate: event.target.value,
+                    }))
+                  }
+                />
+              </label>
+              <label>
+                <span>To</span>
+                <input
+                  type="date"
+                  value={dateRange.endDate}
+                  onChange={event =>
+                    setDateRange(current => ({
+                      ...current,
+                      endDate: event.target.value,
+                    }))
+                  }
+                />
+              </label>
+              <button type="submit">Apply</button>
+            </div>
+          )}
           {rangeError && (
             <span className="admin-dashboard-range-error" role="alert">
               {rangeError}
