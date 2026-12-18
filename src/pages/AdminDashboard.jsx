@@ -165,12 +165,11 @@ const RANGE_PRESETS = [
 ];
 
 const TIMESHEET_STATUSES = [
-  { key: "draft", label: "Draft", color: "#929bad" },
+  
   { key: "pending", label: "Pending", color: "#efa34f" },
-  { key: "submitted", label: "Submitted", color: "#5b8def" },
   { key: "approved", label: "Approved", color: "#20b58f" },
   { key: "rejected", label: "Rejected", color: "#e66f79" },
-  { key: "other", label: "Other", color: "#b6aef3" },
+  
 ];
 
 const LEAVE_STATUSES = [
