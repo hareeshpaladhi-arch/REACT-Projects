@@ -400,6 +400,95 @@
   color: #16835d;
 }
 
+.settings-policy-list {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-policy-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) repeat(3, minmax(120px, 0.8fr)) repeat(2, minmax(110px, 0.7fr)) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--app-border-color);
+  border-radius: 10px;
+}
+
+.settings-policy-name {
+  align-self: center;
+  color: var(--app-heading-color);
+}
+
+.settings-policy-row label {
+  display: grid;
+  gap: 6px;
+  color: var(--app-muted-color);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.settings-policy-row input[type="number"] {
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 7px 8px;
+  border: 1px solid var(--app-border-color);
+  border-radius: 8px;
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+  font: inherit;
+}
+
+.settings-policy-row .settings-policy-check {
+  grid-template-columns: 18px 1fr;
+  grid-auto-flow: column;
+  align-items: center;
+  min-height: 38px;
+}
+
+.settings-policy-check input {
+  accent-color: var(--app-accent-color);
+}
+
+.settings-policy-row button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--app-accent-color);
+  border-radius: 8px;
+  background: var(--app-accent-color);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.settings-policy-status,
+.settings-policy-error,
+.settings-policy-success {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.settings-policy-error {
+  color: #a63d48;
+}
+
+.settings-policy-success {
+  color: #16835d;
+}
+
+@media (max-width: 980px) {
+  .settings-policy-row {
+    grid-template-columns: repeat(2, minmax(140px, 1fr));
+  }
+
+  .settings-policy-name,
+  .settings-policy-row button {
+    grid-column: 1 / -1;
+  }
+}
+
 .settings-page-footer {
   max-width: 930px;
   display: flex;
@@ -599,5 +688,467 @@
   .settings-radius-field > span,
   .settings-custom-range > span {
     grid-column: 1 / -1;
+  }
+}
+
+
+/* =========================================================
+   WORKSYNC SETTINGS — refined responsive UI
+   Additive overrides: preserves existing preference tokens.
+========================================================= */
+
+.settings-page {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: clamp(18px, 3vw, 34px) clamp(14px, 3.5vw, 42px);
+  scroll-behavior: smooth;
+}
+
+.settings-page > * {
+  max-width: 1120px;
+}
+
+.settings-page-header {
+  position: relative;
+  padding: 4px 0 18px;
+  border-bottom: 1px solid var(--app-border-color);
+  margin-bottom: 20px;
+}
+
+.settings-page-header h1 {
+  margin: 0;
+  letter-spacing: -0.7px;
+}
+
+.settings-page-header p {
+  max-width: 680px;
+  line-height: 1.6;
+}
+
+.settings-panel {
+  max-width: 1120px;
+  margin-bottom: 16px;
+  padding: clamp(16px, 2vw, 24px);
+  border-radius: calc(var(--app-card-radius) + 2px);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.settings-panel:hover {
+  border-color: color-mix(in srgb, var(--app-accent-color) 28%, var(--app-border-color));
+}
+
+.settings-section-heading {
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+
+.settings-section-heading h2 {
+  margin: 1px 0 0;
+  letter-spacing: -0.2px;
+}
+
+.settings-section-heading p {
+  line-height: 1.55;
+}
+
+.settings-icon {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent-color) 12%, transparent);
+}
+
+.settings-mode-choice,
+.settings-font-family-choice,
+.settings-font-choice,
+.settings-template-choice,
+.settings-reset-btn,
+.settings-sessions-refresh,
+.settings-sessions-revoke-all,
+.settings-session-revoke,
+.settings-password-form button,
+.settings-policy-row button {
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.settings-mode-choice:hover,
+.settings-font-family-choice:hover,
+.settings-font-choice:hover,
+.settings-template-choice:hover,
+.settings-reset-btn:hover,
+.settings-sessions-refresh:hover,
+.settings-sessions-revoke-all:hover,
+.settings-session-revoke:hover,
+.settings-password-form button:hover,
+.settings-policy-row button:hover {
+  transform: translateY(-1px);
+}
+
+.settings-mode-choice:focus-visible,
+.settings-font-family-choice:focus-visible,
+.settings-font-choice:focus-visible,
+.settings-template-choice:focus-visible,
+.settings-reset-btn:focus-visible,
+.settings-sessions-refresh:focus-visible,
+.settings-sessions-revoke-all:focus-visible,
+.settings-session-revoke:focus-visible,
+.settings-password-form button:focus-visible,
+.settings-policy-row button:focus-visible,
+.settings-password-visibility:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--app-accent-color) 28%, transparent);
+  outline-offset: 2px;
+}
+
+.settings-template-grid {
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 12px;
+}
+
+.settings-template-choice {
+  min-height: 126px;
+  padding: 10px;
+}
+
+.settings-template-preview {
+  width: min(100%, 108px);
+  height: 66px;
+  box-sizing: border-box;
+  padding: 8px;
+  gap: 7px;
+}
+
+.settings-template-preview-sidebar {
+  width: 17px;
+  flex-basis: 17px;
+}
+
+.settings-template-name {
+  font-size: 12px;
+}
+
+.settings-choice-row {
+  gap: 12px;
+}
+
+.settings-font-choice {
+  min-height: 66px;
+}
+
+.settings-custom-editor {
+  border-top-style: dashed;
+}
+
+.settings-color-field {
+  min-height: 46px;
+  border-radius: 10px;
+}
+
+.settings-password-form {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.settings-password-form label {
+  color: var(--app-body-color);
+  font-size: 12px;
+}
+
+.settings-password-form input,
+.settings-policy-row input[type="number"],
+.settings-custom-font-field select,
+.settings-session-search input {
+  min-height: 42px;
+  border-radius: 10px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.settings-password-form input:focus,
+.settings-policy-row input[type="number"]:focus,
+.settings-custom-font-field select:focus,
+.settings-session-search input:focus {
+  outline: none;
+  border-color: var(--app-accent-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent-color) 14%, transparent);
+}
+
+.settings-password-form button,
+.settings-policy-row button {
+  min-height: 42px;
+  border-radius: 10px;
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--app-accent-color) 16%, transparent);
+}
+
+.settings-password-visibility {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  align-self: center;
+  padding: 8px 11px;
+  border: 1px solid var(--app-border-color);
+  border-radius: 9px;
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.settings-password-strength {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  color: var(--app-muted-color);
+}
+
+.settings-password-strength-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--app-border-color);
+}
+
+.settings-password-strength-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--app-accent-color);
+  transition: width 180ms ease;
+}
+
+.settings-password-strength small {
+  font-size: 11px;
+}
+
+.settings-policy-row {
+  grid-template-columns: minmax(130px, 1.1fr) repeat(3, minmax(105px, 0.8fr)) repeat(2, minmax(100px, 0.7fr)) auto;
+  padding: 14px;
+  border-radius: 12px;
+}
+
+.settings-policy-row label {
+  font-size: 11px;
+}
+
+.settings-sessions-actions {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+
+.settings-session-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.settings-session-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: var(--app-muted-color);
+  font-size: 12px;
+}
+
+.settings-session-summary strong {
+  color: var(--app-heading-color);
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+
+.settings-session-summary span {
+  padding-left: 8px;
+  border-left: 1px solid var(--app-border-color);
+}
+
+.settings-session-search {
+  width: min(100%, 280px);
+}
+
+.settings-session-search input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--app-border-color);
+  background: var(--app-card-background);
+  color: var(--app-body-color);
+  font: inherit;
+  font-size: 12px;
+}
+
+.settings-session-item {
+  min-width: 0;
+  border-radius: 12px;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.settings-session-item:hover {
+  border-color: color-mix(in srgb, var(--app-accent-color) 32%, var(--app-border-color));
+  background: color-mix(in srgb, var(--app-accent-soft) 28%, var(--app-card-background));
+}
+
+.settings-session-details {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-session-title {
+  font-size: 14px;
+}
+
+.settings-session-revoke {
+  min-width: 88px;
+  border-radius: 9px;
+}
+
+.settings-page-footer {
+  max-width: 1120px;
+  padding-top: 10px;
+}
+
+.settings-reset-btn {
+  border-radius: 10px;
+}
+
+.settings-save-error,
+.settings-password-error,
+.settings-policy-error,
+.settings-sessions-error {
+  line-height: 1.5;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .settings-password-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-password-form button {
+    justify-self: start;
+  }
+
+  .settings-policy-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-policy-name,
+  .settings-policy-row button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .settings-page {
+    height: auto;
+    min-height: 100%;
+    padding: 16px 12px 24px;
+  }
+
+  .settings-panel {
+    padding: 15px;
+    margin-bottom: 12px;
+  }
+
+  .settings-section-heading {
+    gap: 10px;
+    margin-bottom: 15px;
+  }
+
+  .settings-icon {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+    border-radius: 9px;
+  }
+
+  .settings-template-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-font-size-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-font-choice {
+    min-width: 0;
+  }
+
+  .settings-password-form {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-password-visibility {
+    margin: 0 0 0 auto;
+  }
+
+  .settings-policy-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .settings-session-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .settings-session-search {
+    width: 100%;
+  }
+
+  .settings-sessions-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .settings-sessions-actions button {
+    width: 100%;
+  }
+
+  .settings-session-item {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .settings-session-revoke {
+    margin-left: 50px;
+  }
+
+  .settings-page-footer {
+    align-items: stretch;
+  }
+
+  .settings-reset-btn {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-page,
+  .settings-panel,
+  .settings-mode-choice,
+  .settings-font-family-choice,
+  .settings-font-choice,
+  .settings-template-choice,
+  .settings-reset-btn,
+  .settings-sessions-refresh,
+  .settings-sessions-revoke-all,
+  .settings-session-revoke,
+  .settings-session-item,
+  .settings-password-strength-track span {
+    scroll-behavior: auto;
+    transition: none;
   }
 }

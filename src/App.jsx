@@ -1,5 +1,11 @@
 
-import { Component, useEffect, useState } from "react";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState
+} from "react";
 import {
   BrowserRouter,
   Routes,
@@ -10,15 +16,9 @@ import {
 } from "react-router-dom";
 
 import Sidebar from "./pages/Sidebar";
-import Dashboard from "./pages/Dashboard";
-import AdminDashboard from "./pages/AdminDashboard";
-import Timesheet from "./pages/Timesheet";
-import ApplyLeave from "./pages/ApplyLeave";
-import Approvals from "./pages/Approvals";
-import Holidays from "./pages/Holidays";
-import Settings from "./pages/Settings";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
+import PopupProvider from "./components/PopupProvider.jsx";
 import { getTokenExpirationTime } from "./utils/api.js";
 import { clearAuthSession } from "./utils/authSession.js";
 import {
@@ -27,6 +27,14 @@ import {
 } from "./utils/userPreferences.js";
 
 import "./App.css";
+
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard.jsx"));
+const Timesheet = lazy(() => import("./pages/Timesheet.jsx"));
+const ApplyLeave = lazy(() => import("./pages/ApplyLeave.jsx"));
+const Approvals = lazy(() => import("./pages/Approvals.jsx"));
+const Holidays = lazy(() => import("./pages/Holidays.jsx"));
+const Settings = lazy(() => import("./pages/Settings.jsx"));
 
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 const ACTIVITY_EVENTS = ["keydown", "mousedown", "mousemove", "scroll", "touchstart"];
@@ -334,49 +342,57 @@ function MainApp() {
       data-font-family={preferences.fontFamily}
       style={appearanceStyle}
     >
+      <PopupProvider>
+        <Sidebar
+          activeMenu={activeMenu}
+          onMenuClick={setActiveMenu}
+          onLogout={handleLogout}
+        />
 
-      <Sidebar
-        activeMenu={activeMenu}
-        onMenuClick={setActiveMenu}
-        onLogout={handleLogout}
-      />
+        <main
+          className={`app-main${activeMenu === "Calendar" ? " app-main-calendar" : ""}`}
+        >
+          <Suspense
+            fallback={
+              <div className="app-page-loading" role="status" aria-live="polite">
+                Loading your workspace...
+              </div>
+            }
+          >
+            {activeMenu === "Dashboard" && (
+              isAdmin
+                ? <AdminDashboard isDark={isDarkTheme} />
+                : <Dashboard isDark={isDarkTheme} />
+            )}
+            {activeMenu === "Timesheet" && <Timesheet />}
+            {activeMenu === "Leaves" && <ApplyLeave />}
+            {activeMenu === "Approvals" && <Approvals />}
+            {activeMenu === "Calendar" && <Holidays />}
+            {activeMenu === "Settings" && (
+              <Settings
+                preferences={preferences}
+                onPreferencesChange={handlePreferencesChange}
+                saveError={preferencesError}
+                isAdmin={isAdmin}
+              />
+            )}
 
-      <main
-        className={`app-main${activeMenu === "Calendar" ? " app-main-calendar" : ""}`}
-      >
-
-        {activeMenu === "Dashboard" && (
-          isAdmin
-            ? <AdminDashboard isDark={isDarkTheme} />
-            : <Dashboard isDark={isDarkTheme} />
-        )}
-        {activeMenu === "Timesheet" && <Timesheet />}
-        {activeMenu === "Leaves" && <ApplyLeave />}
-        {activeMenu === "Approvals" && <Approvals />}
-        {activeMenu === "Calendar" && <Holidays />}
-        {activeMenu === "Settings" && (
-          <Settings
-            preferences={preferences}
-            onPreferencesChange={handlePreferencesChange}
-            saveError={preferencesError}
-          />
-        )}
-
-        {![
-          "Dashboard",
-          "Timesheet",
-          "Leaves",
-          "Approvals",
-          "Calendar",
-          "Settings"
-        ].includes(activeMenu) && (
-          <div className="page-placeholder">
-            <h2>{activeMenu}</h2>
-            <p>This section is ready for implementation.</p>
-          </div>
-        )}
-
-      </main>
+            {![
+              "Dashboard",
+              "Timesheet",
+              "Leaves",
+              "Approvals",
+              "Calendar",
+              "Settings"
+            ].includes(activeMenu) && (
+              <div className="page-placeholder">
+                <h2>{activeMenu}</h2>
+                <p>This section is ready for implementation.</p>
+              </div>
+            )}
+          </Suspense>
+        </main>
+      </PopupProvider>
     </div>
   );
 }
@@ -410,7 +426,9 @@ export default function App() {
                 replace
               />
             ) : (
-              <Login />
+              <PopupProvider>
+                <Login />
+              </PopupProvider>
             )
           }
         />

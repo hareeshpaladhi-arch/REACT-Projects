@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import NotificationCenter from "../components/NotificationCenter.jsx";
+import { usePopup } from "../components/PopupContext.js";
 import { API_BASE_URL, apiUrl, authenticatedFetch } from "../utils/api.js";
 import { clearAuthSession } from "../utils/authSession.js";
 import "./Sidebar.css";
@@ -115,6 +116,7 @@ export default function Sidebar({
   onMenuClick,
   onLogout
 }) {
+  const { notify } = usePopup();
   const profileImageInputRef = useRef(null);
 
   const [profile, setProfile] = useState(defaultProfile);
@@ -239,7 +241,7 @@ export default function Sidebar({
       setFormData(liveProfile);
       setIsAdmin(liveProfile.role.trim().toLowerCase() === "admin");
       setIsEditing(false);
-      window.alert("Profile updated successfully!");
+      notify("Profile updated successfully.");
     } catch (saveError) {
       setProfileError(
         saveError instanceof TypeError

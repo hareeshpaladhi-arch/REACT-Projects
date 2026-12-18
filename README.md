@@ -17,6 +17,7 @@ mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261201_creat
 mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261204_add_profile_image.sql
 mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261205_add_leave_document_data.sql
 mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261206_create_employee_sessions.sql
+mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < backend/migrations/20261207_create_leave_policies.sql
 ```
 
 The first migration adds the `must_change_password` flag used to require
@@ -26,6 +27,22 @@ The later migrations add profile images, persisted leave documents, and
 revocable employee sign-in sessions.
 Deploying server-managed sessions requires users to sign in again because
 tokens created before the session migration cannot be revoked individually.
+
+## Seeding employees
+
+Apply the `must_change_password` migration before running the employee seeder.
+Set a distinct `SEED_EMP001_PASSWORD`, `SEED_EMP002_PASSWORD`,
+`SEED_EMP003_PASSWORD`, and `SEED_ADM001_PASSWORD` in `backend/.env` (or the
+process environment). Each password must be at least 12 characters and no more
+than 72 bytes. The seeder hashes these temporary passwords and requires seeded
+accounts to change them at sign-in; rerunning it resets those accounts to the
+configured temporary passwords. Never commit these values.
+
+Run the seeder from the repository root with:
+
+```sh
+node backend/seedEmployees.js
+```
 
 ## Security configuration
 

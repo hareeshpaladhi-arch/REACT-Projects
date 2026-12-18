@@ -215,7 +215,37 @@ async function validateRequestAgainstBalance(
     entry.type,
     excludeId
   );
-  const available = Number(employee[balanceColumns[entry.type]]) || 0;
+  let available = Number(employee[balanceColumns[entry.type]]) || 0;
+
+  const [policyRows] = await connection.execute(
+    `SELECT annual_allowance
+     FROM leave_policies
+     WHERE leave_type = ? AND is_active = 1
+     LIMIT 1`,
+    [entry.type]
+  );
+
+  if (policyRows.length > 0) {
+    const year = entry.from.slice(0, 4);
+    const [approvedRows] = await connection.execute(
+      `SELECT COALESCE(SUM(total_days), 0) AS approved_days
+       FROM employee_leave
+       WHERE employee_username IN (?, ?, ?)
+         AND leave_type = ?
+         AND UPPER(status) = 'APPROVED'
+         AND from_date >= ?
+         AND from_date < ?`,
+      [
+        ...keys,
+        entry.type,
+        `${year}-01-01`,
+        `${Number(year) + 1}-01-01`,
+      ]
+    );
+    const approvedDays = Number(approvedRows[0].approved_days) || 0;
+    available =
+      (Number(policyRows[0].annual_allowance) || 0) - approvedDays;
+  }
 
   if (pendingDays + entry.days > available) {
     return `Insufficient ${entry.type} balance. Available: ${Math.max(

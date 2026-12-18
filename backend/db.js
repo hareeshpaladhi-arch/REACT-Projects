@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 import mysql from "mysql2/promise";
 

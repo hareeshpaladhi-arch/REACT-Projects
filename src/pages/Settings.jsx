@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Check,
+  Eye,
+  EyeOff,
   LockKeyhole,
   MonitorSmartphone,
   Moon,
@@ -14,6 +16,7 @@ import {
   DEFAULT_USER_PREFERENCES,
   DESIGN_TEMPLATES
 } from "../utils/userPreferences.js";
+import { usePopup } from "../components/PopupContext.js";
 import { apiUrl, authenticatedFetch } from "../utils/api.js";
 import "./Settings.css";
 
@@ -86,8 +89,10 @@ function formatSessionDate(value) {
 export default function Settings({
   preferences,
   onPreferencesChange,
-  saveError
+  saveError,
+  isAdmin = false
 }) {
+  const { confirm } = usePopup();
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
     newPassword: "",
@@ -96,19 +101,26 @@ export default function Settings({
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
   const [sessions, setSessions] = useState([]);
+  const [sessionSearch, setSessionSearch] = useState("");
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState("");
   const [sessionsMessage, setSessionsMessage] = useState("");
   const [revokingSessionId, setRevokingSessionId] = useState("");
   const [revokingOthers, setRevokingOthers] = useState(false);
+  const [leavePolicies, setLeavePolicies] = useState([]);
+  const [leavePoliciesLoading, setLeavePoliciesLoading] = useState(true);
+  const [leavePoliciesError, setLeavePoliciesError] = useState("");
+  const [leavePoliciesMessage, setLeavePoliciesMessage] = useState("");
+  const [savingPolicyId, setSavingPolicyId] = useState(null);
 
   const loadSessions = useCallback(async signal => {
     setSessionsLoading(true);
     setSessionsError("");
     try {
       const result = await sessionsRequest("GET", "", signal);
-      setSessions(result.sessions);
+      setSessions(Array.isArray(result.sessions) ? result.sessions : []);
     } catch (error) {
       if (!signal?.aborted) {
         setSessionsError(
@@ -122,22 +134,88 @@ export default function Settings({
 
   useEffect(() => {
     const controller = new AbortController();
-    sessionsRequest("GET", "", controller.signal)
-      .then(result => {
-        if (!controller.signal.aborted) setSessions(result.sessions);
+    loadSessions(controller.signal);
+    return () => controller.abort();
+  }, [loadSessions]);
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+
+    const controller = new AbortController();
+    const token = localStorage.getItem("authToken");
+    authenticatedFetch(apiUrl("/leave-policies"), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal
+    })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "Unable to load leave policies.");
+        }
+        if (!controller.signal.aborted) setLeavePolicies(Array.isArray(result.policies) ? result.policies : []);
       })
       .catch(error => {
         if (!controller.signal.aborted) {
-          setSessionsError(
-            error instanceof Error ? error.message : "Unable to load sessions."
+          setLeavePoliciesError(
+            error instanceof Error ? error.message : "Unable to load leave policies."
           );
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setSessionsLoading(false);
+        if (!controller.signal.aborted) setLeavePoliciesLoading(false);
       });
+
     return () => controller.abort();
-  }, []);
+  }, [isAdmin]);
+
+  const updateLeavePolicy = (policyId, key, value) => {
+    setLeavePolicies(current =>
+      current.map(policy =>
+        policy.id === policyId ? { ...policy, [key]: value } : policy
+      )
+    );
+    setLeavePoliciesMessage("");
+    setLeavePoliciesError("");
+  };
+
+  const saveLeavePolicy = async policy => {
+    const token = localStorage.getItem("authToken");
+    if (!token) {
+      setLeavePoliciesError("Please sign in again to manage leave policies.");
+      return;
+    }
+
+    setSavingPolicyId(policy.id);
+    setLeavePoliciesError("");
+    setLeavePoliciesMessage("");
+    try {
+      const response = await authenticatedFetch(
+        apiUrl(`/leave-policies/${policy.id}`),
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(policy)
+        }
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to save leave policy.");
+      }
+      setLeavePolicies(current =>
+        current.map(item => item.id === policy.id ? result.policy : item)
+      );
+      setLeavePoliciesMessage(`${policy.leaveType} policy saved.`);
+    } catch (error) {
+      setLeavePoliciesError(
+        error instanceof Error ? error.message : "Unable to save leave policy."
+      );
+    } finally {
+      setSavingPolicyId(null);
+    }
+  };
 
   const updatePreference = (key, value) => {
     onPreferencesChange({ ...preferences, [key]: value });
@@ -214,7 +292,13 @@ export default function Settings({
   };
 
   const revokeSession = async sessionId => {
-    if (!window.confirm("Sign out this device?")) return;
+    const confirmed = await confirm({
+      title: "Sign out this device?",
+      message: "This device will be signed out and will need to sign in again.",
+      confirmLabel: "Sign out",
+      tone: "danger"
+    });
+    if (!confirmed) return;
     setSessionsError("");
     setSessionsMessage("");
     setRevokingSessionId(sessionId);
@@ -237,7 +321,13 @@ export default function Settings({
   };
 
   const revokeOtherSessions = async () => {
-    if (!window.confirm("Sign out all other devices?")) return;
+    const confirmed = await confirm({
+      title: "Sign out all other devices?",
+      message: "All other active sessions will be revoked. This device stays signed in.",
+      confirmLabel: "Sign out devices",
+      tone: "danger"
+    });
+    if (!confirmed) return;
     setSessionsError("");
     setSessionsMessage("");
     setRevokingOthers(true);
@@ -259,6 +349,21 @@ export default function Settings({
       setRevokingOthers(false);
     }
   };
+
+  const filteredSessions = sessions.filter(session => {
+    const query = sessionSearch.trim().toLowerCase();
+    return !query ||
+      String(session.deviceName || "").toLowerCase().includes(query) ||
+      (session.isCurrent ? "this device current" : "other device").includes(query);
+  });
+  const otherSessionCount = sessions.filter(session => !session.isCurrent).length;
+  const passwordStrength = [
+    passwordForm.newPassword.length >= 12,
+    /[A-Z]/.test(passwordForm.newPassword),
+    /[a-z]/.test(passwordForm.newPassword),
+    /\\d/.test(passwordForm.newPassword),
+    /[^A-Za-z0-9]/.test(passwordForm.newPassword)
+  ].filter(Boolean).length;
 
   const activeColorMode = preferences.theme;
   const customPaletteActive = preferences.template === "custom";
@@ -285,7 +390,7 @@ export default function Settings({
       <header className="settings-page-header">
         <div>
           <h1>Appearance settings</h1>
-          <p>Personalize your WorkSync workspace. Changes are saved automatically.</p>
+          <p>Make WorkSync feel right for you. Your appearance preferences update instantly.</p>
         </div>
       </header>
 
@@ -520,6 +625,132 @@ export default function Settings({
         )}
       </section>
 
+      {isAdmin && (
+        <section className="settings-panel" aria-labelledby="leave-policy-setting-title">
+          <div className="settings-section-heading">
+            <span className="settings-icon"><Shield size={18} /></span>
+            <div>
+              <h2 id="leave-policy-setting-title">Leave policies</h2>
+              <p>Configure annual allowances, accrual, carry-forward, and half-day leave.</p>
+            </div>
+          </div>
+
+          {leavePoliciesLoading && (
+            <p className="settings-policy-status" role="status">Loading leave policies...</p>
+          )}
+          {leavePoliciesError && (
+            <p className="settings-policy-error" role="alert">{leavePoliciesError}</p>
+          )}
+          {leavePoliciesMessage && (
+            <p className="settings-policy-success" role="status">{leavePoliciesMessage}</p>
+          )}
+
+          {!leavePoliciesLoading && (
+            <div className="settings-policy-list">
+              {leavePolicies.map(policy => (
+                <form
+                  key={policy.id}
+                  className="settings-policy-row"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    saveLeavePolicy(policy);
+                  }}
+                >
+                  <strong className="settings-policy-name">{policy.leaveType}</strong>
+                  <label>
+                    <span>Annual allowance</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="365"
+                      step="0.5"
+                      value={policy.annualAllowance}
+                      onChange={event =>
+                        updateLeavePolicy(
+                          policy.id,
+                          "annualAllowance",
+                          Number(event.target.value)
+                        )
+                      }
+                      disabled={savingPolicyId === policy.id}
+                    />
+                  </label>
+                  <label>
+                    <span>Monthly accrual</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="365"
+                      step="0.25"
+                      value={policy.monthlyAccrual}
+                      onChange={event =>
+                        updateLeavePolicy(
+                          policy.id,
+                          "monthlyAccrual",
+                          Number(event.target.value)
+                        )
+                      }
+                      disabled={savingPolicyId === policy.id}
+                    />
+                  </label>
+                  <label>
+                    <span>Carry-forward limit</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="365"
+                      step="0.5"
+                      value={policy.carryForwardLimit}
+                      onChange={event =>
+                        updateLeavePolicy(
+                          policy.id,
+                          "carryForwardLimit",
+                          Number(event.target.value)
+                        )
+                      }
+                      disabled={savingPolicyId === policy.id}
+                    />
+                  </label>
+                  <label className="settings-policy-check">
+                    <input
+                      type="checkbox"
+                      checked={policy.allowCarryForward}
+                      onChange={event =>
+                        updateLeavePolicy(
+                          policy.id,
+                          "allowCarryForward",
+                          event.target.checked
+                        )
+                      }
+                      disabled={savingPolicyId === policy.id}
+                    />
+                    <span>Carry forward</span>
+                  </label>
+                  <label className="settings-policy-check">
+                    <input
+                      type="checkbox"
+                      checked={policy.allowHalfDay}
+                      onChange={event =>
+                        updateLeavePolicy(
+                          policy.id,
+                          "allowHalfDay",
+                          event.target.checked
+                        )
+                      }
+                      disabled={savingPolicyId === policy.id}
+                    />
+                    <span>Allow half-day</span>
+                  </label>
+                  <button type="submit" disabled={savingPolicyId === policy.id}>
+                    {savingPolicyId === policy.id ? "Saving..." : "Save"}
+                  </button>
+                </form>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="settings-panel" aria-labelledby="password-setting-title">
         <div className="settings-section-heading">
           <span className="settings-icon"><LockKeyhole size={18} /></span>
@@ -527,12 +758,16 @@ export default function Settings({
             <h2 id="password-setting-title">Change password</h2>
             <p>Verify your current password and choose a new one.</p>
           </div>
+          <button type="button" className="settings-password-visibility" onClick={() => setShowPasswords(value => !value)} aria-pressed={showPasswords}>
+            {showPasswords ? <EyeOff size={15} /> : <Eye size={15} />}
+            {showPasswords ? "Hide passwords" : "Show passwords"}
+          </button>
         </div>
         <form className="settings-password-form" onSubmit={changePassword}>
           <label>
             <span>Current password</span>
             <input
-              type="password"
+              type={showPasswords ? "text" : "password"}
               name="currentPassword"
               autoComplete="current-password"
               value={passwordForm.currentPassword}
@@ -544,7 +779,7 @@ export default function Settings({
           <label>
             <span>New password</span>
             <input
-              type="password"
+              type={showPasswords ? "text" : "password"}
               name="newPassword"
               autoComplete="new-password"
               value={passwordForm.newPassword}
@@ -557,7 +792,7 @@ export default function Settings({
           <label>
             <span>Confirm new password</span>
             <input
-              type="password"
+              type={showPasswords ? "text" : "password"}
               name="confirmPassword"
               autoComplete="new-password"
               value={passwordForm.confirmPassword}
@@ -567,6 +802,12 @@ export default function Settings({
               disabled={passwordSaving}
             />
           </label>
+          <div className="settings-password-strength" aria-live="polite">
+            <div className="settings-password-strength-track">
+              <span style={{ width: `${(passwordStrength / 5) * 100}%` }} />
+            </div>
+            <small>Password strength: {passwordForm.newPassword ? ["Very weak", "Weak", "Fair", "Good", "Strong", "Strong"][passwordStrength] : "Not entered"}</small>
+          </div>
           {passwordError && (
             <p className="settings-password-error" role="alert">{passwordError}</p>
           )}
@@ -588,6 +829,22 @@ export default function Settings({
           </div>
         </div>
 
+        <div className="settings-session-toolbar">
+          <div className="settings-session-summary">
+            <strong>{sessions.length}</strong> active session{sessions.length === 1 ? "" : "s"}
+            <span>{otherSessionCount} other device{otherSessionCount === 1 ? "" : "s"}</span>
+          </div>
+          <label className="settings-session-search">
+            <span className="sr-only">Search devices</span>
+            <input
+              type="search"
+              value={sessionSearch}
+              onChange={event => setSessionSearch(event.target.value)}
+              placeholder="Search devices..."
+              aria-label="Search devices"
+            />
+          </label>
+        </div>
         <div className="settings-sessions-actions">
           <button
             type="button"
@@ -604,7 +861,7 @@ export default function Settings({
             onClick={revokeOtherSessions}
             disabled={
               sessionsLoading ||
-              sessions.filter(session => !session.isCurrent).length === 0 ||
+              otherSessionCount === 0 ||
               revokingOthers ||
               Boolean(revokingSessionId)
             }
@@ -625,7 +882,9 @@ export default function Settings({
           <p className="settings-sessions-empty">No active sessions were found.</p>
         ) : (
           <ul className="settings-sessions-list">
-            {sessions.map(session => (
+            {filteredSessions.length === 0 ? (
+              <li className="settings-sessions-empty">No devices match your search.</li>
+            ) : filteredSessions.map(session => (
               <li className="settings-session-item" key={session.sessionId}>
                 <span className="settings-session-device-icon">
                   <MonitorSmartphone size={19} />

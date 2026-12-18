@@ -18,6 +18,32 @@
   overflow: hidden;
 }
 
+.app-page-loading {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--app-muted-color);
+  font-size: 13px;
+}
+
+.app-page-loading::before {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--app-border-color);
+  border-top-color: var(--app-accent-color);
+  border-radius: 50%;
+  content: "";
+  animation: app-page-spin 800ms linear infinite;
+}
+
+@keyframes app-page-spin {
+  to { transform: rotate(360deg); }
+}
+
 .app-main :is(
   .summary-card,
   .chart-card,
@@ -803,5 +829,150 @@
 
   .app-main :is(input, select, textarea, button) {
     max-width: 100%;
+  }
+}
+
+.app-layout {
+  --app-focus-ring: color-mix(in srgb, var(--app-accent-color), transparent 48%);
+}
+
+.app-layout .sidebar {
+  box-shadow: 8px 0 26px rgba(34, 43, 76, 0.055);
+}
+
+.app-layout .sidebar-brand {
+  margin-bottom: 30px;
+}
+
+.app-layout .brand-icon {
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--app-accent-color), transparent 72%);
+}
+
+.app-layout .sidebar-item {
+  position: relative;
+  border-radius: 11px;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.app-layout .sidebar-item:hover {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-color);
+}
+
+.app-layout .sidebar-item.active {
+  background: linear-gradient(
+    100deg,
+    var(--app-accent-soft),
+    color-mix(in srgb, var(--app-accent-soft), var(--app-card-background) 32%)
+  );
+  color: var(--app-accent-color);
+}
+
+.app-layout .sidebar-item.active::before {
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--app-accent-color);
+  content: "";
+}
+
+.app-main :is(
+  .summary-card,
+  .chart-card,
+  .leave-overview-card,
+  .admin-dashboard-card,
+  .ts-summary-card,
+  .ts-table-card,
+  .leave-balance-card,
+  .leave-application-card,
+  .approval-stat-card,
+  .approval-panel,
+  .holiday-calendar-card,
+  .settings-panel
+) {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.app-main :is(
+  .summary-card:hover,
+  .chart-card:hover,
+  .leave-overview-card:hover,
+  .admin-dashboard-card:hover,
+  .ts-summary-card:hover,
+  .ts-table-card:hover,
+  .leave-balance-card:hover,
+  .leave-application-card:hover,
+  .approval-stat-card:hover,
+  .approval-panel:hover,
+  .holiday-calendar-card:hover,
+  .settings-panel:hover
+) {
+  border-color: color-mix(in srgb, var(--app-accent-color), var(--app-border-color) 72%);
+  box-shadow: var(--app-card-shadow-hover);
+}
+
+.app-main :is(
+  .dashboard-header h1,
+  .admin-dashboard-header h1,
+  .timesheet-header h1,
+  .leave-page-header h1,
+  .approvals-header h1,
+  .calendar-page-header h1,
+  .settings-page-header h1
+) {
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+.app-layout .app-main :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.app-layout .app-main :is(input, select, textarea):focus-visible {
+  border-color: var(--app-accent-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent-color), transparent 84%);
+}
+
+.app-main :is(.ts-table, .leave-table, .approval-table) th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+
+.app-main :is(.ts-table, .leave-table, .approval-table) tbody tr:nth-child(even) td {
+  background-color: color-mix(
+    in srgb,
+    var(--app-card-background),
+    var(--app-page-background) 34%
+  );
+}
+
+@media (min-width: 601px) {
+  .app-layout .sidebar-item:hover {
+    transform: translateX(2px);
+  }
+}
+
+@media (max-width: 600px) {
+  .app-layout .sidebar {
+    box-shadow: 0 6px 22px rgba(34, 43, 76, 0.08);
+  }
+
+  .app-layout .sidebar-brand {
+    margin-bottom: 0;
+  }
+
+  .app-layout .sidebar-item.active::before {
+    inset: auto 28% 2px;
+    width: auto;
+    height: 2px;
   }
 }
